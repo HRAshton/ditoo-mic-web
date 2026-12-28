@@ -1,5 +1,5 @@
 import {downloadVideo,clipRange,formatTime,MAX_VIDEO_BYTES} from "./video-source.mjs";
-import {prepareVideoDisplay,streamClip} from "./video-display.mjs";
+import {prepareVideoDisplay,streamClip,sampleVideo} from "./video-display.mjs";
 export function videoPage({main,el,button,field,row,section,desc,intro,tabs,safely,live,allowed,isBusy,note}){
   intro("Video clips");tabs("video");
   const url=el("input",{type:"url",placeholder:"https://www.youtube.com/watch?v=…","aria-label":"YouTube video URL"});
@@ -61,7 +61,10 @@ export function videoPage({main,el,button,field,row,section,desc,intro,tabs,safe
   function stopClip(){playback?.abort();video.pause();}
   // The media clock controls clipping even when the native video controls
   // are used. The serial loop never queues historical frames.
-  video.ontimeupdate=()=>{if(activeRange&&video.currentTime>=activeRange.end)stopClip();};
+  function previewFrame(){if(!disposed&&video.readyState>=2&&!playback){try{sampleVideo(video,canvas);}catch{}}}
+  function enforceRange(){if(activeRange&&(video.currentTime>=activeRange.end||video.currentTime<activeRange.start-0.05))stopClip();}
+  video.onloadeddata=previewFrame;video.onseeked=()=>{previewFrame();enforceRange();};
+  video.ontimeupdate=()=>{if(activeRange){enforceRange();if(!video.paused&&video.readyState>=2){try{sampleVideo(video,canvas);}catch{}}}else previewFrame();};
   video.onended=stopClip;
   async function seek(time,signal){
     if(Math.abs(video.currentTime-time)<0.005&&!video.seeking)return;
@@ -75,13 +78,14 @@ export function videoPage({main,el,button,field,row,section,desc,intro,tabs,safe
   async function playRange(onDevice){
     if(!ready||playback||onDevice&&(!allowed()||isBusy()))return;
     const range=clipRange(start.value,end.value,video.duration),controller=new AbortController(),signal=controller.signal;
-    playback=controller;activeRange=range;video.pause();update();
-    const guard=setInterval(()=>{if(video.currentTime>=range.end||video.ended||onDevice&&!allowed())stopClip();},30);
+    playback=controller;activeRange=null;video.pause();update();
+    const guard=setInterval(()=>{if(onDevice&&!allowed()||activeRange&&video.ended)stopClip();else enforceRange();},30);
     try{
       await seek(range.start,signal);
       async function playMedia(session){
         if(session)await prepareVideoDisplay(session,signal);
         if(signal.aborted)return;
+        activeRange=range;
         await video.play();
         if(signal.aborted){video.pause();return;}
         if(session)await streamClip({session,video,canvas,end:range.end,signal});
@@ -94,7 +98,7 @@ export function videoPage({main,el,button,field,row,section,desc,intro,tabs,safe
       if(onDevice)await live("video clip",playMedia);else await playMedia(null);
       if(!disposed)message.textContent="Clip stopped. The full video is still available locally.";
     }catch(e){if(!signal.aborted&&!disposed)message.textContent=e.message;}
-    finally{clearInterval(guard);video.pause();playback=null;activeRange=null;update();}
+    finally{clearInterval(guard);video.pause();playback=null;activeRange=null;previewFrame();update();}
   }
   const proxyDetails=el("details",{},el("summary",{},"Experimental downloader settings"),field("Trusted CORS proxy",proxy),desc("Use your working yt-dlp-wasm-compatible proxy if direct requests fail. Requests go through the configured proxy. No account cookies are sent."));
   main.append(section("Load video",field("YouTube link",url),field("I have permission to download and process this video",consent),row(load,cancel),proxyDetails,field("Or open a local video",local),message),

@@ -257,9 +257,23 @@ test("video tab keeps local full-file preview and plays only the selected clip",
   await page.getByLabel("Or open a local video").setInputFiles({name:"sample.webm",mimeType:"video/webm",buffer:Buffer.from(data)});
   await expect(page.getByRole("button",{name:"Preview clip",exact:true})).toBeEnabled();
   await page.getByLabel("End (seconds)").fill("0.5");
+  await page.locator("video").evaluate(async v=>{await new Promise(resolve=>{v.addEventListener("seeked",resolve,{once:true});v.currentTime=0.9;});});
   await page.getByRole("button",{name:"Play clip on Ditoo"}).click();
   await expect.poll(()=>page.evaluate(()=>window.serialTest.writes.some(x=>x.op===0x44)),{timeout:10000}).toBe(true);
   await expect(page.getByRole("button",{name:"Stop",exact:true})).toBeDisabled({timeout:10000});
   expect(await page.evaluate(()=>window.serialTest.writes.some(x=>x.op===0x8c))).toBe(false);
   await expect(page.locator("video")).toHaveJSProperty("paused",true);
+});
+
+test("experimental downloader distribution is served from the same origin",async({page})=>{
+  await page.goto("/");
+  const result=await page.evaluate(async()=>{
+    const module=await import("/src/vendor/yt-dlp-wasm/src/browser.mjs");
+    const [worker,snapshot]=await Promise.all([
+      fetch("/src/vendor/yt-dlp-wasm/src/worker.mjs",{method:"HEAD"}),
+      fetch("/src/vendor/yt-dlp-wasm/dist/snapshot.bin",{method:"HEAD"})
+    ]);
+    return {entry:typeof module.createYtDlp,worker:worker.ok,snapshot:snapshot.ok};
+  });
+  expect(result).toEqual({entry:"function",worker:true,snapshot:true});
 });
