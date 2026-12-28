@@ -4,7 +4,8 @@ import {FrameReader,hex,Session,ProtocolError,TimeoutError} from "../web/src/pro
 import {build,commands,decode} from "../web/src/commands.mjs";
 import {pixelFrame,displayPackets,slotPackets,encodeAnimation} from "../web/src/pixels.mjs";
 import {Studio} from "../web/src/studio.mjs";
-import {normalizeGallery,searchGallery} from "../web/src/gallery.mjs";
+import {normalizeGallery,searchGallery,browseGallery,GalleryError} from "../web/src/gallery.mjs";
+import {starterArt,copyStarter} from "../web/src/starter-art.mjs";
 
 test("golden mic frame and fragmented/coalesced stream",()=>{
   const p=build("mic-status").packet;
@@ -42,11 +43,32 @@ test("editor fill, history and project format",()=>{
   s.add();assert.equal(s.frames.length,2);assert.equal(s.current.rgb[0],255);
   const p=new Studio();p.load(s.toJSON());assert.deepEqual(p.toJSON(),s.toJSON());
 });
-test("gallery adapter filters unsafe URLs and paginates",async()=>{
-  const data={ReturnCode:0,FileList:[{GalleryId:123,FileName:"Heart",GifUrl:"javascript:alert(1)"},{GalleryId:5,FileName:"Cat",GifUrl:"https://example.org/cat.gif"}]};
-  const r=normalizeGallery(data);assert.equal(r[0].image,null);assert.equal(r[1].image,"https://example.org/cat.gif");
-  const results=await searchGallery("cat",2,async(url,options)=>{const body=JSON.parse(options.body);assert.equal(body.StartNum,21);assert.equal(body.SearchKey,"cat");assert.equal(options.credentials,"omit");return {ok:true,json:async()=>data};});
+test("gallery search uses root command and original keywords",async()=>{
+  const data={ReturnCode:0,FileList:[{GalleryId:123,FileName:"Heart",GifUrl:"javascript:alert(1)"},{GalleryId:5,FileName:"Cat",userName:"Artist",FileSize:1,GifUrl:"https://example.org/cat.gif"}]};
+  const r=normalizeGallery(data);assert.equal(r[0].image,null);assert.equal(r[1].image,"https://example.org/cat.gif");assert.equal(r[1].artist,"Artist");assert.equal(r[1].width,16);
+  const results=await searchGallery("cat",2,async(url,options)=>{
+    const body=JSON.parse(options.body);assert.equal(url,"https://appin.divoom-gz.com/SearchGalleryV3");assert.equal(body.Command,"SearchGalleryV3");
+    assert.equal(body.StartNum,21);assert.equal(body.EndNum,40);assert.equal(body.Keywords,"cat");assert.equal(body.KeywordsEn,"cat");
+    assert.equal(body.FileSize,1);assert.equal(options.credentials,"omit");assert.equal(body.Token,0);
+    assert.equal("SearchKey" in body,false);return {ok:true,json:async()=>data};
+  });
   assert.equal(results.length,2);
+});
+test("gallery browse loads recommendations without a search and reports vendor errors",async()=>{
+  const result=await browseGallery("recommended",1,async(url,o)=>{
+    assert.equal(url,"https://appin.divoom-gz.com/GetCategoryFileListV2");const body=JSON.parse(o.body);
+    assert.equal(body.Command,"GetCategoryFileListV2");assert.equal(body.Classify,18);assert.equal(body.StartNum,1);assert.equal(body.FileSize,1);
+    return {ok:true,json:async()=>({ReturnCode:0,FileList:[{GalleryId:7,FileName:"Pixel",FileId:"group1/M00/a.png"},{GalleryId:8,PrivateFlag:1}]})};
+  });
+  assert.equal(result.length,1);assert.equal(result[0].image,"https://fin.divoom-gz.com/group1/M00/a.png");
+  await assert.rejects(searchGallery("cat",1,async()=>({ok:true,json:async()=>({ReturnCode:10,ReturnMessage:"Command is not match"})})),e=>e instanceof GalleryError&&e.code===10&&e.message==="Command is not match");
+  assert.equal(normalizeGallery({ReturnCode:0,FileList:[{FileId:"group1/M00/native"}]})[0].image,null);
+});
+test("starter artwork is editable without network and does not mutate templates",()=>{
+  assert.equal(starterArt.length,4);
+  const original=starterArt[0].frames[0].rgb.slice(),frames=copyStarter(starterArt[0]);
+  assert.equal(frames[0].rgb.length,768);assert.ok(frames[0].rgb.some(v=>v!==0));frames[0].rgb.fill(0);
+  assert.deepEqual(starterArt[0].frames[0].rgb,original);
 });
 test("ordered barrier discards stale extended reply",async()=>{
   const sent=[],q=[];
