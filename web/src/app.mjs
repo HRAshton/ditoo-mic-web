@@ -1,4 +1,5 @@
 import {hex} from "./protocol.mjs";
+import {monitorRelease,releaseURL} from "./update.mjs";
 import {WebSerialTransport} from "./serial.mjs";
 import {commands,build,decode} from "./commands.mjs";
 import {show,saveSlot} from "./pixels.mjs";
@@ -9,7 +10,7 @@ import {verifyDevice,connectionMessage,workspaceAllowed} from "./connection.mjs"
 import {VOICES,WEATHER,rgbHex,hexRGB,clockArgs,lightArgs,alarmArgs,powerArgs,timeParts,formatTime,dayMask,wallNow} from "./controls.mjs";
 import {GAMES,CLOCKS,SLEEP_SOUNDS,withCurrent} from "./presets.mjs";
 const $=id=>document.getElementById(id),main=$("main"),setup=$("setup"),workspace=$("workspace");
-const studio=new Studio(),logs=[];let session=null,verified=false,busy=false,connecting=false,selectedModel="DitooMic",display=null,lastResponse=null,viewCleanup=()=>{},noticeTimer,setupError="";
+const studio=new Studio(),logs=[];let availableRevision=null,updating=false,session=null,verified=false,busy=false,connecting=false,selectedModel="DitooMic",display=null,lastResponse=null,viewCleanup=()=>{},noticeTimer,setupError="";
 const readPref=k=>{try{return localStorage.getItem(k);}catch{return null;}};
 const writePref=(k,v)=>{try{localStorage.setItem(k,v);}catch{}};
 selectedModel=readPref("ditoo-model")==="DitooMic5"?"DitooMic5":"DitooMic";
@@ -22,7 +23,7 @@ const card=(title,...c)=>el("section",{class:"card"},el("h2",{},title),...c);
 const section=(title,...c)=>el("section",{class:"section"},el("h2",{},title),...c);
 const row=(...c)=>el("div",{class:"row"},...c);
 const pre=data=>el("pre",{text:typeof data==="string"?data:JSON.stringify(data,null,2)});
-const field=(name,input)=>el("label",{class:"field"},name,input);
+const field=(name,input)=>{if(!input.hasAttribute("aria-label")&&!input.hasAttribute("aria-labelledby"))input.setAttribute("aria-label",name);return el("label",{class:"field"},name,input);};
 const desc=text=>el("p",{class:"description"},text);
 function note(text){$("notice").textContent=text;$("notice").hidden=false;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$("notice").hidden=true,5500);}
 function log(name,status){logs.unshift({time:new Date().toISOString(),name,status});logs.splice(100);}
@@ -32,6 +33,7 @@ function state(){
   const status=$("status");status.dataset.state=open?"connected":setupError?"error":"offline";
   status.textContent=connecting?"Connecting…":open?selectedModel+(busy?" · Working…":" · Connected"):"Not connected";
   $("disconnect").hidden=!open;
+  const update=$("update-app");update.hidden=!availableRevision;update.disabled=busy||connecting||updating;
   for(const b of main.querySelectorAll("[data-live]"))b.disabled=!open||busy;
 }
 function deviceArt(){const x=el("div",{class:"device-art","aria-hidden":"true"});for(let i=0;i<25;i++)x.append(el("i",{class:[6,8,16,17,18].includes(i)?"on":""}));return x;}
@@ -337,3 +339,17 @@ function render(){
 }
 try{const draft=readPref("ditoo-draft");if(draft)studio.load(JSON.parse(draft));}catch{}
 window.addEventListener("hashchange",render);setupView();render();
+const buildRevision=document.querySelector('meta[name="ditoo-build"]')?.content;
+$("update-app").onclick=safely(async()=>{
+  if(!availableRevision||busy||connecting||updating)return;
+  const revision=availableRevision;
+  // Persist the current artwork before closing the session. If storage fails,
+  // do not navigate away and lose a user's draft.
+  try{localStorage.setItem("ditoo-draft",JSON.stringify(studio.toJSON()));}
+  catch{throw Error("Could not save your artwork. Export your project before reloading.");}
+  updating=true;state();
+  try{if(session)await loseConnection();location.replace(releaseURL(location.href,revision));}
+  finally{updating=false;state();}
+});
+monitorRelease({current:buildRevision,onUpdate:revision=>{availableRevision=revision;state();}});
+
