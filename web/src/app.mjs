@@ -7,6 +7,7 @@ import {searchGallery,browseGallery,galleryURL,PAGE_SIZE} from "./gallery.mjs";
 import {starterArt,copyStarter} from "./starter-art.mjs";
 import {verifyDevice,connectionMessage,workspaceAllowed} from "./connection.mjs";
 import {VOICES,WEATHER,rgbHex,hexRGB,clockArgs,lightArgs,alarmArgs,powerArgs,timeParts,formatTime,dayMask,wallNow} from "./controls.mjs";
+import {GAMES,CLOCKS,SLEEP_SOUNDS,withCurrent} from "./presets.mjs";
 const $=id=>document.getElementById(id),main=$("main"),setup=$("setup"),workspace=$("workspace");
 const studio=new Studio(),logs=[];let session=null,verified=false,busy=false,connecting=false,selectedModel="DitooMic",display=null,lastResponse=null,viewCleanup=()=>{},noticeTimer,setupError="";
 const readPref=k=>{try{return localStorage.getItem(k);}catch{return null;}};
@@ -93,7 +94,7 @@ function tabs(route){const g=Object.values(groups).find(v=>v.includes(route));if
 function setting(label,...c){return el("div",{class:"setting"},el("div",{class:"setting-label"},label),row(...c));}
 function number(value,min,max){return el("input",{type:"number",value,min,max,step:1});}
 function check(value=false){return el("input",{type:"checkbox",checked:Boolean(value)});}
-function select(options,value){const s=el("select",{},...options.map(([v,l])=>el("option",{value:v},l)));s.value=String(value??options[0][0]);return s;}
+function select(options,value){const s=el("select",{},...withCurrent(options,value).map(([v,l])=>el("option",{value:v},l)));s.value=String(value??options[0][0]);return s;}
 function slider(value,min=0,max=100){const i=el("input",{type:"range",min,max,value});const v=el("span",{class:"value"},String(value));i.oninput=()=>v.textContent=i.value;return {i,v,set(n){i.value=n;v.textContent=n;}};}
 function toggle(label,value,fn){const i=check(value);i.dataset.live="";i.setAttribute("aria-label",label);i.onchange=safely(()=>fn(i.checked?1:0));return setting(label,i);}
 function action(text,name,values=[]){return liveButton(text,async()=>{await run(name,typeof values==="function"?values():values);note("Sent to speaker");});}
@@ -116,8 +117,7 @@ function clockPage(){
   main.append(section("Time",setting("Set to computer time",action("Synchronize","time-set",()=>[wallNow()])),setting("Display",action("Show clock","clock"))),
     section("Clock appearance",loaded("clock settings","display-settings",data=>{
       let c=data.clock;const color=el("input",{type:"color",value:rgbHex(c.red,c.green,c.blue)});
-      // Numbered clock layouts have no verified visual mapping. Do not fabricate previews.
-      const face=select(Array.from({length:14},(_,i)=>[i,"Clock "+(i+1)]),c.face);
+      const face=select(CLOCKS,c.face);
       const weather=check(c.weather),humidity=check(c.humidity);
       return el("div",{class:"stack"},field("Clock design",face),field("Clock color",color),field("Show weather",weather),field("Show humidity",humidity),
         liveButton("Apply clock",async()=>{const [red,green,blue]=hexRGB(color.value);await run("clock-set",clockArgs(c,{face:Number(face.value),red,green,blue,weather:Number(weather.checked),humidity:Number(humidity.checked)}));c=(await run("display-settings")).data.clock;note("Clock settings read back.");},true));
@@ -172,9 +172,9 @@ function alarmPage(power=false){
 function sleepPage(){
   intro("Sleep");tabs("sleep");
   main.append(section("Sleep mode",setting("Sleep display",action("Start","sleep-mode",[1]),action("Stop","sleep-mode",[0]))),section("Sleep scene",loaded("sleep settings","sleep-scene-get",a=>{
-    const minutes=number(a.minutes,0,255),volume=slider(a.volume),light=slider(a.light),color=el("input",{type:"color",value:rgbHex(a.red,a.green,a.blue)}),enabled=check(a.enabled);
-    return el("div",{class:"stack"},field("Duration (minutes)",minutes),setting("Volume",volume.i,volume.v),setting("Night light",light.i,light.v),field("Light color",color),field("Enabled",enabled),
-      liveButton("Save sleep timer",async()=>{await run("sleep-timer",[Number(minutes.value),a.mode,Number(enabled.checked),a.frequency_tenths,Number(volume.i.value),...hexRGB(color.value),Number(light.i.value)]);note("Timer sent; check the speaker.");},true));
+    const minutes=number(a.minutes,0,255),volume=slider(a.volume),light=slider(a.light),color=el("input",{type:"color",value:rgbHex(a.red,a.green,a.blue)}),enabled=check(a.enabled),sound=select(SLEEP_SOUNDS,a.mode);
+    return el("div",{class:"stack"},field("Duration (minutes)",minutes),field("Sleep sound",sound),setting("Volume",volume.i,volume.v),setting("Night light",light.i,light.v),field("Light color",color),field("Enabled",enabled),
+      liveButton("Save sleep timer",async()=>{await run("sleep-timer",[Number(minutes.value),Number(sound.value),Number(enabled.checked),a.frequency_tenths,Number(volume.i.value),...hexRGB(color.value),Number(light.i.value)]);note("Timer sent; check the speaker.");},true));
   })));
 }
 function plannerPage(){intro("Planner");tabs("planner");main.append(section("Daily planner",loaded("planner state","planner-get",a=>setting("Planner",desc(a.enabled?"Enabled":"Off"),action("Stop","planner-stop"))),desc("Creating new planner entries requires a compatible stored pixel asset. This transfer is not available in the current web app.")));}
@@ -193,13 +193,13 @@ function toolsPage(){
 }
 function gamesPage(){
   intro("Games");tabs("games");
-  const game=select(Array.from({length:15},(_,i)=>[i+1,"Game "+(i+1)]),1);
+  const game=select(GAMES,1);
   const pad=el("div",{class:"dpad"});
   // Atomic press/release prevents a busy button or navigation from leaving a key held.
   for(const [key,label,cls] of [["up","↑","up"],["left","←","left"],["switch","OK","middle"],["right","→","right"],["down","↓","down"]]){
     const b=liveButton(label,async()=>{await live("game key",s=>s.run(async p=>{await p.write(0x17,build("key-down",[key]).payload);await new Promise(r=>setTimeout(r,90));await p.write(0x21,build("key-up",[key]).payload);}));});b.className=cls;b.setAttribute("aria-label",key);pad.append(b);
   }
-  main.append(section("Choose a game",field("Game",game),row(action("Start game","game-start",()=>[Number(game.value)]),action("Exit game","game-stop")),desc("Game titles have not been reliably mapped to device IDs.")),section("Controls",pad));
+  main.append(section("Choose a game",field("Game",game),row(action("Start game","game-start",()=>[Number(game.value)]),action("Exit game","game-stop"))),section("Controls",pad));
 }
 function weatherPage(){
   intro("Weather");tabs("weather");

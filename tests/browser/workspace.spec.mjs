@@ -116,3 +116,22 @@ test("starter artwork remains available if gallery rejects request",async({page}
   await expect(page.getByText("Community gallery is unavailable.",{exact:false})).toBeVisible();
   await expect(page.getByRole("heading",{name:"Heart",exact:true})).toBeVisible();
 });
+
+test("game and clock presets use meaningful labels and correct device values",async({page})=>{
+  await mockSerial(page);await connect(page);
+  await page.locator("#nav").getByRole("link",{name:"Tools"}).click();
+  await page.getByRole("link",{name:"Games",exact:true}).click();
+  const game=page.getByLabel("Game",{exact:true});
+  await expect(game.locator("option")).toHaveCount(15);
+  await game.selectOption({label:"Gomoku"});
+  await page.getByRole("button",{name:"Start game",exact:true}).click();
+  await expect.poll(()=>page.evaluate(()=>window.serialTest.writes.find(x=>x.op===0xa0)?.payload)).toEqual([1,10]);
+  await page.locator("#nav").getByRole("link",{name:"Device",exact:true}).click();
+  await page.getByRole("link",{name:"Clock",exact:true}).click();
+  await page.getByRole("button",{name:"Load clock settings"}).click();
+  await expect(page.getByLabel("Clock design").locator("option")).toHaveCount(14);
+  await expect(page.getByLabel("Clock design").locator("option:checked")).toHaveText("Classic dots");
+  await page.getByLabel("Clock design").selectOption({label:"Analog hands"});
+  await page.getByRole("button",{name:"Apply clock",exact:true}).click();
+  await expect.poll(()=>page.evaluate(()=>window.serialTest.writes.find(x=>x.op===0x45&&x.payload.length===10)?.payload[2])).toBe(12);
+});

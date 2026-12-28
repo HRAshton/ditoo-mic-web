@@ -32,3 +32,22 @@ test("full record editing preserves unexposed fields",()=>{
  assert.deepEqual(powerArgs({index:1,enabled:1,mode:3,hour:8,minute:5,week_mask:127,red:2,green:3,blue:4},{minute:10}),[1,1,3,8,10,127,2,3,4]);
  assert.throws(()=>clockArgs(null));assert.equal(dayMask([false,true,true,true,true,true,false]),62);assert.deepEqual(timeParts("07:30"),[7,30]);assert.equal(VOICES[7],"Robot");
 });
+
+import {GAMES,CLOCKS,SLEEP_SOUNDS,withCurrent} from "../web/src/presets.mjs";
+test("named presets retain the device wire IDs",()=>{
+ assert.deepEqual(GAMES.map(([id])=>id),Array.from({length:15},(_,i)=>i+1));
+ assert.deepEqual(GAMES[0],[1,"Pixel Slot"]);
+ assert.deepEqual(GAMES[5],[6,"Pixel Snake"]);
+ assert.deepEqual(GAMES[9],[10,"Gomoku"]);
+ assert.deepEqual(GAMES[14],[15,"Pixel Battle"]);
+ assert.ok(!GAMES.some(([,label])=>label==="Pixel Puzzle"));
+ for(const [id] of GAMES)assert.deepEqual(build("game-start",[id]).payload,[1,id]);
+ assert.equal(CLOCKS.length,14);
+ assert.deepEqual(CLOCKS[12],[12,"Analog hands"]);
+ assert.equal(SLEEP_SOUNDS.length,24);
+ assert.deepEqual(SLEEP_SOUNDS[1],[1,"Midnight"]);
+ assert.deepEqual(SLEEP_SOUNDS[20],[20,"White Noise"]);
+ assert.deepEqual(build("sleep-timer",[15,20,1,0,25,1,2,3,20]).payload.slice(0,2),[15,20]);
+ assert.deepEqual(withCurrent(CLOCKS,42)[0],[42,"Current device setting"]);
+ assert.strictEqual(withCurrent(GAMES,1),GAMES);
+});
