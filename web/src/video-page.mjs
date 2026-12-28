@@ -1,4 +1,5 @@
 import {downloadVideo,clipRange,formatTime,MAX_VIDEO_BYTES} from "./video-source.mjs";
+import {audioOutputControl} from "./audio-output.mjs";
 import {prepareVideoDisplay,streamClip,sampleVideo} from "./video-display.mjs";
 export function videoPage({main,el,button,field,row,section,desc,intro,tabs,safely,live,allowed,isBusy,note}){
   intro("Video clips");tabs("video");
@@ -7,6 +8,7 @@ export function videoPage({main,el,button,field,row,section,desc,intro,tabs,safe
   const consent=el("input",{type:"checkbox"}),local=el("input",{type:"file",accept:"video/mp4,video/webm,video/*"});
   const message=el("p",{role:"status","aria-live":"polite"},"Choose a video to load into this browser.");
   const video=el("video",{controls:"",playsinline:"",preload:"metadata",class:"video-preview"});
+  const output=audioOutputControl({media:video,el,button,field,row,desc});
   const canvas=el("canvas",{width:16,height:16,class:"video-matrix","aria-label":"Matrix preview"});
   const title=el("h2",{},"Preview");
   const start=el("input",{type:"number",min:0,step:"0.01",value:0}),end=el("input",{type:"number",min:0,step:"0.01",value:0});
@@ -77,6 +79,7 @@ export function videoPage({main,el,button,field,row,section,desc,intro,tabs,safe
   }
   async function playRange(onDevice){
     if(!ready||playback||onDevice&&(!allowed()||isBusy()))return;
+    output.ensure();
     const range=clipRange(start.value,end.value,video.duration),controller=new AbortController(),signal=controller.signal;
     playback=controller;activeRange=null;video.pause();update();
     const guard=setInterval(()=>{if(onDevice&&!allowed()||activeRange&&video.ended)stopClip();else enforceRange();},30);
@@ -103,7 +106,7 @@ export function videoPage({main,el,button,field,row,section,desc,intro,tabs,safe
   const proxyDetails=el("details",{},el("summary",{},"Experimental downloader settings"),field("Trusted CORS proxy",proxy),desc("Use your working yt-dlp-wasm-compatible proxy if direct requests fail. Requests go through the configured proxy. No account cookies are sent."));
   main.append(section("Load video",field("YouTube link",url),field("I have permission to download and process this video",consent),row(load,cancel),proxyDetails,field("Or open a local video",local),message),
     section("Local preview",title,el("div",{class:"video-layout"},video,el("div",{class:"matrix-preview"},canvas,desc("16 × 16 · experimental 5 fps"))),
-      el("div",{class:"fields"},field("Start (seconds)",start),field("End (seconds)",end)),row(markStart,markEnd),length,row(preview,play,stop),desc("Select DitooMic-Audio as the computer’s sound output. Video frames use the serial connection. Playback uses the selected range of the complete local video; no persistent device slot is written.")));
+      output.element,el("div",{class:"fields"},field("Start (seconds)",start),field("End (seconds)",end)),row(markStart,markEnd),length,row(preview,play,stop),desc("Choose DitooMic-Audio above to route this player independently of the system default. Video frames use the serial connection. Playback uses the selected range of the complete local video; no persistent device slot is written.")));
   update();
-  return ()=>{disposed=true;generation++;source?.abort();stopClip();video.removeAttribute("src");video.load();if(objectURL)URL.revokeObjectURL(objectURL);};
+  return ()=>{disposed=true;generation++;source?.abort();stopClip();output.dispose();video.removeAttribute("src");video.load();if(objectURL)URL.revokeObjectURL(objectURL);};
 }

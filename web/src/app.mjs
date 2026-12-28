@@ -1,5 +1,6 @@
 import {hex} from "./protocol.mjs";
 import {videoPage} from "./video-page.mjs";
+import {audioOutputControl} from "./audio-output.mjs";
 import {monitorRelease,releaseURL} from "./update.mjs";
 import {WebSerialTransport} from "./serial.mjs";
 import {commands,build,decode} from "./commands.mjs";
@@ -366,8 +367,9 @@ function galleryPage(){
 function audioExtra(){
   const audio=el("audio",{controls:""}),file=el("input",{type:"file",accept:"audio/*"}),url=el("input",{type:"url",placeholder:"https://…","aria-label":"Radio stream URL"});let objectURL;
   file.onchange=()=>{if(!file.files[0])return;if(objectURL)URL.revokeObjectURL(objectURL);objectURL=URL.createObjectURL(file.files[0]);audio.src=objectURL;};
-  main.append(card("Music from this computer",el("p",{},"Select your speaker as the computer’s audio output."),file,row(url,button("Load stream",safely(()=>{const u=new URL(url.value);if(u.protocol!=="https:"||u.username||u.password)throw Error("Use an HTTPS stream URL");audio.src=u.href;}))),audio));
-  viewCleanup=()=>{audio.pause();if(objectURL)URL.revokeObjectURL(objectURL);};
+  const output=audioOutputControl({media:audio,el,button,field,row,desc});
+  main.append(card("Music from this computer",output.element,file,row(url,button("Load stream",safely(()=>{const u=new URL(url.value);if(u.protocol!=="https:"||u.username||u.password)throw Error("Use an HTTPS stream URL");audio.src=u.href;}))),audio));
+  viewCleanup=()=>{output.dispose();audio.pause();if(objectURL)URL.revokeObjectURL(objectURL);};
 }
 
 const pages={dashboard,display:clockPage,lighting:lightingPage,studio:studioPage,gallery:galleryPage,audio:audioPage,karaoke:karaokePage,video:()=>{viewCleanup=videoPage({main,el,button,field,row,section,desc,intro,tabs,safely,live,allowed,isBusy:()=>busy,note});},alarms:()=>alarmPage(),power:()=>alarmPage(true),sleep:sleepPage,planner:plannerPage,celebrations:celebrationPage,tools:toolsPage,games:gamesPage,weather:weatherPage,notifications:messagesPage,settings:settingsPage,diagnostics:developerPage};
