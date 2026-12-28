@@ -1,0 +1,90 @@
+import {test,expect} from "@playwright/test";
+
+async function mockSerial(page,mode="good"){
+  await page.addInitScript(({mode})=>{
+    const serial=new EventTarget();
+    let controller,port,closed=0,writes=[];
+    Object.defineProperty(window,"serialTest",{value:{get closed(){return closed;},writes,drop(){controller.close();serial.dispatchEvent(new Event("disconnect"));}}});
+    function packet(op,payload){
+      const n=payload.length+3,b=[n&255,n>>8,op,...payload],sum=b.reduce((a,x)=>(a+x)&65535,0);
+      return Uint8Array.of(1,...b,sum&255,sum>>8,2);
+    }
+    port={
+      async open(){
+        this.readable=new ReadableStream({start(c){controller=c;}});
+        this.writable=new WritableStream({write(data){
+          const op=data[3],payload=Array.from(data.slice(4,-3));writes.push({op,payload});
+          if(op===0x46)controller.enqueue(packet(4,[0x46,85,...(mode==="wrong"?[0,0,0,0,0,0,255]:[0,0,0,1,2,3,40,0,1,0,0,1,255,255,255,0,1,0,1,0])]));
+          if(op===9)controller.enqueue(packet(4,[9,85,35]));
+          if(op===0xbd&&payload[0]===0x1e&&payload[1]===0)controller.enqueue(packet(4,[0xbd,85,0x1e,0,1,0,6]));
+        }});
+      },
+      async close(){closed++;}
+    };
+    serial.getPorts=async()=>[];
+    serial.requestPort=async()=>{if(mode==="cancel")throw new DOMException("No port","NotFoundError");return port;};
+    Object.defineProperty(navigator,"serial",{value:serial,configurable:true});
+  },{mode});
+}
+async function connect(page){
+  await page.goto("/");
+  await page.getByRole("button",{name:"Choose speaker",exact:true}).click();
+  await expect(page.locator("#workspace")).toBeVisible();
+}
+test("first visit and deep link are gated, then validated device unlocks workspace",async({page},info)=>{
+  await mockSerial(page);
+  await page.goto("/#karaoke");
+  await expect(page.getByRole("heading",{name:"Connect your Ditoo"})).toBeVisible();
+  await expect(page.locator("#workspace")).toBeHidden();
+  await page.screenshot({path:info.outputPath("connection.png")});
+  await page.getByRole("button",{name:"Choose speaker",exact:true}).click();
+  await expect(page.getByRole("heading",{name:"Karaoke",exact:true})).toBeVisible();
+  await expect(page.locator("#setup")).toBeHidden();
+  await page.getByRole("button",{name:"Load karaoke settings"}).click();
+  await expect(page.getByLabel("Voice effect")).toHaveValue("6");
+  await expect(page.getByLabel("Voice effect").locator("option:checked")).toHaveText("Original");
+  await expect(page.getByRole("button",{name:"Preview packet"})).toHaveCount(0);
+  await page.screenshot({path:info.outputPath("karaoke.png")});
+  await page.getByRole("button",{name:"Disconnect",exact:true}).click();
+  await expect(page.locator("#workspace")).toBeHidden();
+  await expect(page.getByRole("heading",{name:"Connect your Ditoo"})).toBeVisible();
+});
+test("chooser cancellation and wrong device leave workspace locked",async({page})=>{
+  await mockSerial(page,"cancel");await page.goto("/");
+  await page.getByRole("button",{name:"Choose speaker",exact:true}).click();
+  await expect(page.getByRole("alert")).toContainText("No speaker selected");
+  await expect(page.locator("#workspace")).toBeHidden();
+});
+test("wrong device is closed rather than unlocking the workspace",async({page})=>{
+  await mockSerial(page,"wrong");await page.goto("/");
+  await page.getByRole("button",{name:"Choose speaker",exact:true}).click();
+  await expect(page.getByRole("alert")).toContainText("did not respond");
+  await expect(page.locator("#workspace")).toBeHidden();
+  expect(await page.evaluate(()=>window.serialTest.closed)).toBe(1);
+});
+test("navigation is compact and raw controls appear only in developer tools",async({page},info)=>{
+  await mockSerial(page);await connect(page);
+  await expect(page.locator("#nav a")).toHaveCount(6);
+  await expect(page.getByRole("heading",{name:"Your device"})).toBeVisible();
+  await expect(page.getByRole("button",{name:"Preview packet"})).toHaveCount(0);
+  await page.screenshot({path:info.outputPath("device.png")});
+  await page.locator("#nav").getByRole("link",{name:"Create"}).click();
+  await expect(page.getByRole("heading",{name:"Pixel editor"})).toBeVisible();
+  await page.screenshot({path:info.outputPath("editor.png")});
+  await page.locator("#nav").getByRole("link",{name:"Settings"}).click();
+  await page.getByRole("link",{name:"Open developer tools"}).click();
+  await page.getByRole("searchbox",{name:"Filter commands"}).fill("firmware-get");
+  await page.locator("summary").filter({hasText:"firmware-get"}).click();
+  await expect(page.getByRole("button",{name:"Preview packet"})).toBeVisible();
+  await page.getByRole("button",{name:"Preview packet"}).click();
+  await expect(page.locator("pre")).toContainText("97");
+});
+test("mobile layout and lost connection",async({page},info)=>{
+  await page.setViewportSize({width:390,height:844});
+  await mockSerial(page);await connect(page);
+  await page.screenshot({path:info.outputPath("mobile.png")});
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await page.evaluate(()=>window.serialTest.drop());
+  await expect(page.getByRole("heading",{name:"Connect your Ditoo"})).toBeVisible();
+  await expect(page.locator("#workspace")).toBeHidden();
+});

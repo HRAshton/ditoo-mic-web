@@ -31,3 +31,14 @@ jobs:
         run: |
           PYTHONPATH=reference-sdk/src python scripts/reference-vectors.py > /tmp/reference.json
           node scripts/check-reference.mjs /tmp/reference.json
+      - name: Install browser test runner
+        run: npm install --no-save --no-package-lock @playwright/test@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - name: Browser interaction and layout checks
+        run: npx playwright test --config tests/browser/playwright.config.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-screenshots
+          path: test-results/
+          if-no-files-found: ignore
