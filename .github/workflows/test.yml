@@ -1,15 +1,17 @@
-name: Tests
+name: CI
 on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
 permissions:
   contents: read
-concurrency:
-  group: test-pr-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
 jobs:
   tests:
-    runs-on: ubuntu-latest
+    # Same-repository PR heads are tested by push; fork PRs are tested without deployment.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
@@ -27,6 +29,7 @@ jobs:
           ref: 0e26d0c26ce350ad7c9b3ed2ab08439e12491d0d
           path: reference-sdk
           persist-credentials: false
+      - run: python -m unittest discover -s tests -p 'test_*.py'
       - name: Compare against pinned Python SDK
         run: |
           PYTHONPATH=reference-sdk/src python scripts/reference-vectors.py > /tmp/reference.json
@@ -42,3 +45,41 @@ jobs:
           name: browser-screenshots
           path: test-results/
           if-no-files-found: ignore
+  publish:
+    needs: tests
+    if: success() && github.repository == 'HRAshton/ditoo-mic-web' && github.ref_type == 'branch' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Assemble tested branch previews
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TESTED_SHA: ${{ github.sha }}
+          TESTED_BRANCH: ${{ github.ref_name }}
+        run: |
+          git fetch --prune --no-tags origin '+refs/heads/*:refs/remotes/origin/*'
+          python3 scripts/assemble-pages.py
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - name: Deploy tested previews and production
+        id: deployment
+        uses: actions/deploy-pages@v4

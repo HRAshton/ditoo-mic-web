@@ -2,6 +2,7 @@
 import html
 import io
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -35,6 +36,57 @@ def copy_site(ref, path):
     for module in path.rglob("*.mjs"):
         subprocess.run(["node", "--check", str(module)], check=True)
 
+def ancestor(sha, head):
+    if not re.fullmatch(r"[0-9a-f]{40}", sha or ""):
+        return False
+    return subprocess.run(["git", "merge-base", "--is-ancestor", sha, head],
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+
+def api(path, *fields):
+    command = ["gh", "api", "--method", "GET", "--paginate", "--slurp", path]
+    for key, value in fields:
+        command.extend(["-f", f"{key}={value}"])
+    return json.loads(subprocess.check_output(command))
+
+def tested_commit(branch, head, repository, current_branch, current_sha):
+    """Select only a tested ancestor, never an arbitrary current branch tip.
+
+    Test-job success is independent of deployment approval/failure. A later
+    run can include a branch whose tests passed while its deploy was queued.
+    """
+    candidates = set()
+    if branch == current_branch and ancestor(current_sha, head):
+        candidates.add(current_sha)
+    runs = api(f"repos/{repository}/actions/workflows/test.yml/runs",
+               ("branch", branch), ("per_page", "100"))
+    for page in runs:
+        for run in page["workflow_runs"]:
+            sha = run.get("head_sha")
+            if (run.get("event") not in ("push", "workflow_dispatch")
+                    or run.get("head_branch") != branch
+                    or (run.get("head_repository") or {}).get("full_name") != repository
+                    or not ancestor(sha, head) or sha in candidates):
+                continue
+            # Skip ancestors of an already validated candidate: they cannot be newer.
+            if any(ancestor(sha, c) for c in candidates):
+                continue
+            jobs = api(f"repos/{repository}/actions/runs/{run['id']}/jobs",
+                       ("per_page", "100"))
+            for job_page in jobs:
+                for job in job_page["jobs"]:
+                    if job.get("name") != "tests" or job.get("conclusion") != "success":
+                        continue
+                    passed = {s["name"] for s in job.get("steps", [])
+                              if s.get("conclusion") == "success"}
+                    if {"Compare against pinned Python SDK",
+                        "Browser interaction and layout checks"}.issubset(passed):
+                        candidates.add(sha)
+    if not candidates:
+        return None
+    # Prefer the closest validated commit in the branch's current history.
+    return min(candidates, key=lambda sha: (
+        int(git("rev-list", "--count", sha + ".." + head)), sha))
+
 def main():
     root = Path("_site")
     if root.exists():
@@ -42,11 +94,21 @@ def main():
     root.mkdir()
     refs = git("for-each-ref", "--format=%(refname:strip=3)", "refs/remotes/origin/").decode().splitlines()
     previews = {}
-    reserved = {"src", "index-html", "style-css", "previews-json"}
+    revisions = {}
+    repository = os.environ["GITHUB_REPOSITORY"]
+    current_branch = os.environ["TESTED_BRANCH"]
+    current_sha = os.environ["TESTED_SHA"]
+    if not re.fullmatch(r"[0-9a-f]{40}", current_sha):
+        raise ValueError("Missing validated commit")
+    reserved = {"src", "index-html", "style-css", "previews-json", "revisions-json"}
     for name in sorted(refs):
         if name == "HEAD":
             continue
-        ref = "refs/remotes/origin/" + name
+        head = git("rev-parse", "refs/remotes/origin/" + name).decode().strip()
+        ref = tested_commit(name, head, repository, current_branch, current_sha)
+        if ref is None:
+            print(f"Skipping {name}: no successful browser-tested commit")
+            continue
         if subprocess.run(["git", "cat-file", "-e", ref + ":web/index.html"],
                           stderr=subprocess.DEVNULL).returncode:
             continue
@@ -54,6 +116,7 @@ def main():
         if value in reserved or (value == "main" and name != "main") or value in previews:
             raise ValueError(f"preview path collision for {name!r}: {value}")
         previews[value] = name
+        revisions[value] = ref
         copy_site(ref, root / value)
     if "main" in previews:
         for item in (root / "main").iterdir():
@@ -72,6 +135,7 @@ def main():
             '<p>Production is not published yet. Available previews:</p><ul>'
             + links + '</ul>', encoding="utf-8")
     (root / "previews.json").write_text(json.dumps(previews, indent=2), encoding="utf-8")
+    (root / "revisions.json").write_text(json.dumps(revisions, indent=2), encoding="utf-8")
     (root / ".nojekyll").touch()
     print(json.dumps(previews, indent=2))
 
