@@ -1,20 +1,11 @@
 # Gallery
 
-The gallery opens with four built-in, original 16×16 artworks. Edit any of them without a network request. The community section automatically requests recommended 16×16 artwork; choose a category or search by title.
+Community artwork is requested automatically when the gallery opens. Search and category browsing use the anonymous public listing API. No login or proxy is used. The adapter follows the root command endpoints on app.divoom-gz.com, omitting Token and UserId entirely.
 
-## Community API
+Reference: [servoom cloud API notes](https://github.com/fabkury/servoom/blob/main/CLOUD_API.md) and [container descriptions](https://github.com/fabkury/servoom/blob/main/FILE_FORMATS.md). The file format implementation is independent JavaScript using browser WebCrypto. The fixed codec constants are public file-format parameters, not account credentials.
 
-The anonymous read-only mobile API uses command-specific paths on https://appin.divoom-gz.com:
+Gallery artwork is commonly served as an extensionless native binary FileId on f.divoom-gz.com. The web app decodes 16x16 still and animation formats 8 and 9, and accepts standard image content where available. Downloads are bounded to 2 MB, with three concurrent previews; changing the search cancels the previous requests. Preview animations respect reduced-motion preferences. Unsupported files and inaccessible images link to the original artwork. The server may restrict anonymous listings, reject requests, or block browser access. Actual service availability and file-host CORS are not guaranteed.
 
-| Operation | Path | Payload fields |
-| --- | --- | --- |
-| Browse | /GetCategoryFileListV2 | Command, Classify (18 recommended, 0 new, 3 cartoons, 4 emoji, 6 nature, 8 patterns) |
-| Search | /SearchGalleryV3 | Command, Keywords, KeywordsEn |
+Click a preview to load all frames into the editor. By default it also temporarily displays the artwork on the connected speaker. Turn off Show on speaker when selected to edit without transmitting. Gallery selection never writes a persistent slot. Starter artwork works without a network.
 
-Both use one-based StartNum/EndNum, FileSize=1 for 16×16, FileType=5, FileSort=1, RefreshIndex=0, Version=19. Anonymous account and device values are zero. The original keyword is also supplied as KeywordsEn; no translation service is assumed.
-
-This is an unofficial browser integration, not a guaranteed vendor contract. Error codes are preserved. A failed API request, unavailable CORS, or an authentication requirement leaves the starter artwork usable. No credentials are fabricated or collected.
-
-Only recognized HTTPS image URLs can be previewed and imported directly. Native binary files are not assumed to be images; use the artwork link to the [official Divoom gallery](https://divoom.com/pages/divoom-gallery) and download a compatible image there. Actual server compatibility and cross-origin image access require live verification. The automated tests use mocked responses.
-
-Artwork remains subject to its creator's terms. The project does not redistribute community images. Account access, publishing, synced favorites, comments and chat require an authorized service integration.
+Community images are downloaded on demand, not committed or relicensed. Automated tests mock listings and file downloads and use independently encrypted synthetic RGB fixtures. Actual network requests and physical display remain manual checks.

@@ -47,20 +47,20 @@ test("gallery search uses root command and original keywords",async()=>{
   const data={ReturnCode:0,FileList:[{GalleryId:123,FileName:"Heart",GifUrl:"javascript:alert(1)"},{GalleryId:5,FileName:"Cat",userName:"Artist",FileSize:1,GifUrl:"https://example.org/cat.gif"}]};
   const r=normalizeGallery(data);assert.equal(r[0].image,null);assert.equal(r[1].image,"https://example.org/cat.gif");assert.equal(r[1].artist,"Artist");assert.equal(r[1].width,16);
   const results=await searchGallery("cat",2,async(url,options)=>{
-    const body=JSON.parse(options.body);assert.equal(url,"https://appin.divoom-gz.com/SearchGalleryV3");assert.equal(body.Command,"SearchGalleryV3");
+    const body=JSON.parse(options.body);assert.equal(url,"https://app.divoom-gz.com/SearchGalleryV3");assert.equal(body.Command,"SearchGalleryV3");
     assert.equal(body.StartNum,21);assert.equal(body.EndNum,40);assert.equal(body.Keywords,"cat");assert.equal(body.KeywordsEn,"cat");
-    assert.equal(body.FileSize,1);assert.equal(options.credentials,"omit");assert.equal(body.Token,0);
+    assert.equal(body.FileSize,1);assert.equal(options.credentials,"omit");assert.equal("Token" in body,false);assert.equal("UserId" in body,false);
     assert.equal("SearchKey" in body,false);return {ok:true,json:async()=>data};
   });
   assert.equal(results.length,2);
 });
 test("gallery browse loads recommendations without a search and reports vendor errors",async()=>{
   const result=await browseGallery("recommended",1,async(url,o)=>{
-    assert.equal(url,"https://appin.divoom-gz.com/GetCategoryFileListV2");const body=JSON.parse(o.body);
+    assert.equal(url,"https://app.divoom-gz.com/GetCategoryFileListV2");const body=JSON.parse(o.body);
     assert.equal(body.Command,"GetCategoryFileListV2");assert.equal(body.Classify,18);assert.equal(body.StartNum,1);assert.equal(body.FileSize,1);
     return {ok:true,json:async()=>({ReturnCode:0,FileList:[{GalleryId:7,FileName:"Pixel",FileId:"group1/M00/a.png"},{GalleryId:8,PrivateFlag:1}]})};
   });
-  assert.equal(result.length,1);assert.equal(result[0].image,"https://fin.divoom-gz.com/group1/M00/a.png");
+  assert.equal(result.length,1);assert.equal(result[0].image,"https://f.divoom-gz.com/group1/M00/a.png");
   await assert.rejects(searchGallery("cat",1,async()=>({ok:true,json:async()=>({ReturnCode:10,ReturnMessage:"Command is not match"})})),e=>e instanceof GalleryError&&e.code===10&&e.message==="Command is not match");
   assert.equal(normalizeGallery({ReturnCode:0,FileList:[{FileId:"group1/M00/native"}]})[0].image,null);
 });
@@ -104,4 +104,9 @@ test("duplicating a middle frame copies selected artwork and duration, not the n
   assert.deepEqual(s.frames.map(f=>[f.rgb[0],f.duration]),[[13,123],[13,123],[79,456]]);
   s.current.rgb[0]=200;assert.equal(s.frames[0].rgb[0],13);
   s.step(true);assert.equal(s.index,0);assert.equal(s.frames.length,2);
+});
+
+test("native gallery asset is retained without an image extension",()=>{
+ const [art]=normalizeGallery({ReturnCode:0,FileList:[{GalleryId:2,FileId:"group1/M00/native",FileSize:1}]});
+ assert.equal(art.image,null);assert.equal(art.asset,"https://f.divoom-gz.com/group1/M00/native");
 });
