@@ -279,3 +279,33 @@ test("experimental downloader distribution is served from the same origin",async
   });
   expect(result).toEqual({entry:"function",worker:true,runtime:true});
 });
+
+test("Music and Video share an independently selected audio sink; missing sink blocks playback",async({page})=>{
+  await mockSerial(page);
+  await page.addInitScript(()=>{
+    const md=new EventTarget();let available=true;
+    md.enumerateDevices=async()=>available?[{kind:"audiooutput",deviceId:"ditoo-test",label:"DitooMic-Audio"}]:[];
+    md.selectAudioOutput=async()=>({kind:"audiooutput",deviceId:"ditoo-test",label:"DitooMic-Audio"});
+    Object.defineProperty(navigator,"mediaDevices",{value:md,configurable:true});
+    Object.defineProperty(HTMLMediaElement.prototype,"setSinkId",{configurable:true,value:async function(id){
+      if(id&&!available)throw new DOMException("Missing","NotFoundError");
+      this.dataset.testSink=id;
+    }});
+    window.removeTestSink=()=>{available=false;md.dispatchEvent(new Event("devicechange"));};
+  });
+  await page.goto("/#video");await page.getByRole("button",{name:"Choose speaker",exact:true}).click();
+  const output=page.getByLabel("Audio output",{exact:true});
+  await expect(output).toBeEnabled();
+  await output.selectOption("ditoo-test");
+  await expect(page.locator("video")).toHaveAttribute("data-test-sink","ditoo-test");
+  await page.getByRole("link",{name:"Music",exact:true}).click();
+  await expect(page.locator("audio")).toHaveAttribute("data-test-sink","ditoo-test");
+  await expect(output).toHaveValue("ditoo-test");
+  await page.evaluate(()=>window.removeTestSink());
+  await expect(page.getByText("Selected audio output is unavailable.",{exact:false})).toBeVisible();
+  await expect(page.locator("audio")).toHaveJSProperty("muted",true);
+  await expect(page.locator("audio")).toHaveAttribute("data-test-sink","ditoo-test");
+  await output.selectOption("");
+  await expect(page.locator("audio")).toHaveAttribute("data-test-sink","");
+  await expect(page.locator("audio")).toHaveJSProperty("muted",false);
+});
