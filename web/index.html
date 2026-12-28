@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark light"><title>Ditoo Studio</title><link rel="stylesheet" href="./style.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>Ditoo Studio</title><link rel="stylesheet" href="./style.css"></head>
 <body>
-<header class="header"><a class="brand" href="#dashboard"><span class="brand-icon" aria-hidden="true">▦</span> Ditoo <b>Studio</b></a><div class="connect"><span id="status" role="status" class="status">Disconnected</span><label class="sr" for="model">Device model</label><select id="model"><option>DitooMic</option><option>DitooMic5</option></select><button id="connect" class="primary">Connect</button><button id="disconnect" disabled>Disconnect</button></div></header>
-<div class="shell"><nav aria-label="Sections" id="nav"><a href="#dashboard">Dashboard</a><a href="#studio">Pixel Studio</a><a href="#display">Display &amp; clock</a><a href="#lighting">Lighting</a><a href="#audio">Audio</a><a href="#karaoke">Karaoke</a><a href="#alarms">Alarms</a><a href="#sleep">Sleep</a><a href="#power">Power</a><a href="#planner">Planner</a><a href="#celebrations">Celebrations</a><a href="#weather">Weather</a><a href="#notifications">Notifications</a><a href="#games">Games</a><a href="#tools">Tools</a><a href="#gallery">Gallery</a><a href="#settings">Settings</a><a href="#diagnostics">Diagnostics</a><button id="theme">Toggle theme</button></nav>
-<main id="main" tabindex="-1"></main></div>
+<header class="header"><a class="brand" href="#dashboard">ditoo<span>studio</span></a><div class="connect"><span id="status" role="status">Not connected</span><button id="disconnect" hidden>Disconnect</button><button id="theme" aria-label="Switch color theme" title="Switch color theme">◐</button></div></header>
+<section id="setup" class="setup" aria-labelledby="setup-title"></section>
+<div class="shell" id="workspace" hidden><nav id="nav" aria-label="Main navigation"><a href="#dashboard">Device</a><a href="#studio">Create</a><a href="#audio">Sound</a><a href="#alarms">Schedules</a><a href="#tools">Tools</a><a href="#settings" class="nav-settings">Settings</a></nav><main id="main" tabindex="-1"></main></div>
 <aside class="notice" id="notice" role="status" aria-live="polite" hidden></aside>
-<footer><span>Independent DitooMic / DitooMic5 controller</span><a href="https://github.com/HRAshton/ditoo-mic-web" target="_blank" rel="noopener">Source · 0BSD</a></footer>
+<footer><a href="https://github.com/HRAshton/ditoo-mic-web" target="_blank" rel="noopener">Ditoo Studio · Source</a></footer>
 <script type="module" src="./src/app.mjs"></script></body></html>

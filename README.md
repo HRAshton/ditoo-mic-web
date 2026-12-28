@@ -8,13 +8,13 @@ Browser-based controller and pixel editor for Divoom DitooMic and DitooMic5. Con
 python3 -m http.server 8000 --directory web
 ```
 
-Open http://localhost:8000. The editor and packet previews work without a device.
+Open http://localhost:8000. Pair the speaker in system Bluetooth settings and follow the connection screen. The workspace opens only after a valid device status reply.
 
 ## Initial features
 
 - Bluetooth framing, serialized requests, model validation and write/read synchronization.
-- 109 single-frame command definitions with argument forms and offline previews.
-- Dashboard, device controls by domain, local pixel studio, image/animation import, PNG/project/native export, temporary display and opt-in slot upload.
+- 109 command definitions; ordinary controls are organized by user task, with raw commands isolated in Developer tools.
+- Device, Create, Sound, Schedules and Tools workspaces, local pixel studio, image/animation import, PNG/project/native export, temporary display and opt-in slot upload.
 - Optional public gallery search and compatible image import, with official gallery link and manual import fallback.
 - Local music and direct HTTPS stream playback, redacted diagnostic logs, light/dark theme.
 
@@ -38,6 +38,6 @@ node --test tests/*.test.mjs
 
 PR CI compares the complete command registry against the pinned Python SDK. Hardware and third-party service tests are manual acceptance gates.
 
-See [scope and verification](docs/SCOPE.md), [deployment](docs/DEPLOYMENT.md) and [gallery](docs/GALLERY.md).
+See [design principles](DESIGN.md), [scope and verification](docs/SCOPE.md), [deployment](docs/DEPLOYMENT.md) and [gallery](docs/GALLERY.md).
 
 [0BSD](LICENSE). Artwork retains its own license; no third-party gallery images are bundled.

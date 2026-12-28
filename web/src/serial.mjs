@@ -1,12 +1,13 @@
 import {FrameReader,TimeoutError} from "./protocol.mjs";
+import {SPP_UUID} from "./connection.mjs";
 /** The read pump is the only consumer of the native stream. Deadlines do not leave orphan read() calls. */
 export class WebSerialTransport {
   constructor(port){this.port=port;this.queue=[];this.parser=new FrameReader();this.waiter=null;this.error=null;this.closing=false;}
   static supported(){return globalThis.isSecureContext&&"serial" in navigator;}
-  static async connect(reuse=false){
+  static async connect(reuse=false,manualPort=false){
     if(!this.supported())throw Error("Use desktop Chrome/Edge on HTTPS or localhost");
     const ports=reuse?await navigator.serial.getPorts():[];
-    const port=ports.length===1?ports[0]:await navigator.serial.requestPort();
+    const port=ports.length===1?ports[0]:await navigator.serial.requestPort(manualPort?{}:{filters:[{bluetoothServiceClassId:SPP_UUID}]});
     const t=new WebSerialTransport(port);
     try{await port.open({baudRate:115200});t.reader=port.readable.getReader();t.writer=port.writable.getWriter();t.pump=t.readLoop();return t;}
     catch(e){await t.close();throw e;}
@@ -17,7 +18,7 @@ export class WebSerialTransport {
       for(const packet of this.parser.feed(value)){if(this.queue.length>=512)throw Error("Receive queue overflow");this.queue.push(packet);}
       this.wake();
     }}catch(e){this.error=e;}
-    finally{this.error??=Error("Serial connection closed");this.wake();this.reader.releaseLock();}
+    finally{this.error??=Error("Serial connection closed");this.wake();this.reader.releaseLock();if(!this.closing)this.onLost?.();}
   }
   discard(){this.queue.length=0;}
   async write(data){
