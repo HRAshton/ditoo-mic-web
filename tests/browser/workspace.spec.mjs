@@ -88,3 +88,31 @@ test("mobile layout and lost connection",async({page},info)=>{
   await expect(page.getByRole("heading",{name:"Connect your Ditoo"})).toBeVisible();
   await expect(page.locator("#workspace")).toBeHidden();
 });
+
+test("gallery starts with local artwork and loads recommendations before search",async({page},info)=>{
+  await mockSerial(page);
+  const requests=[];
+  await page.route("https://appin.divoom-gz.com/**",async route=>{
+    const body=route.request().postDataJSON();requests.push(body);
+    await route.fulfill({json:{ReturnCode:0,FileList:[{GalleryId:1,FileName:body.Command==="SearchGalleryV3"?"Found cat":"Recommended art",userName:"Artist",FileSize:1}]}});
+  });
+  await connect(page);await page.locator("#nav").getByRole("link",{name:"Create"}).click();
+  await page.getByRole("link",{name:"Gallery",exact:true}).click();
+  await expect(page.getByRole("heading",{name:"Starter artwork"})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Recommended art"})).toBeVisible();
+  expect(requests[0].Command).toBe("GetCategoryFileListV2");
+  await page.getByRole("searchbox",{name:"Artwork search"}).fill("cat");
+  // input has type=search.
+  await page.getByRole("button",{name:"Search",exact:true}).click();
+  await expect(page.getByRole("heading",{name:"Found cat"})).toBeVisible();
+  expect(requests.at(-1).Keywords).toBe("cat");
+  await page.screenshot({path:info.outputPath("gallery.png")});
+  await page.getByRole("article").filter({has:page.getByRole("heading",{name:"Heart",exact:true})}).getByRole("button",{name:"Edit",exact:true}).click();
+  await expect(page.getByRole("heading",{name:"Pixel editor"})).toBeVisible();
+});
+test("starter artwork remains available if gallery rejects request",async({page})=>{
+  await mockSerial(page);await page.route("https://appin.divoom-gz.com/**",r=>r.fulfill({json:{ReturnCode:10,ReturnMessage:"Command is not match"}}));
+  await page.goto("/#gallery");await page.getByRole("button",{name:"Choose speaker",exact:true}).click();
+  await expect(page.getByText("Community gallery is unavailable.",{exact:false})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Heart",exact:true})).toBeVisible();
+});
