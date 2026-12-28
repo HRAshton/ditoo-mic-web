@@ -269,11 +269,13 @@ test("experimental downloader distribution is served from the same origin",async
   await page.goto("/");
   const result=await page.evaluate(async()=>{
     const module=await import("/src/vendor/yt-dlp-wasm/src/browser.mjs");
-    const [worker,snapshot]=await Promise.all([
-      fetch("/src/vendor/yt-dlp-wasm/src/worker.mjs",{method:"HEAD"}),
-      fetch("/src/vendor/yt-dlp-wasm/dist/snapshot.bin",{method:"HEAD"})
+    const base=new URL("/src/vendor/yt-dlp-wasm/",location.href);
+    const manifest=await (await fetch(new URL("runtime.json",base))).json();
+    const [worker,runtime]=await Promise.all([
+      fetch(new URL("src/worker.mjs",base),{method:"HEAD"}),
+      fetch(new URL(manifest.snapshotURL??manifest.wheelURL,base),{method:"HEAD"})
     ]);
-    return {entry:typeof module.createYtDlp,worker:worker.ok,snapshot:snapshot.ok};
+    return {entry:typeof module.createYtDlp,worker:worker.ok,runtime:runtime.ok};
   });
-  expect(result).toEqual({entry:"function",worker:true,snapshot:true});
+  expect(result).toEqual({entry:"function",worker:true,runtime:true});
 });
