@@ -36,3 +36,34 @@ test("frame pacing follows media clock; no persistent slot packets",async()=>{
  await streamClip({session,video,canvas:null,end:0.65,signal,sample:()=>new Uint8Array(768),send:async()=>{times.push(video.currentTime);},wait:async()=>{video.currentTime+=0.1;}});
  assert.deepEqual(times.map(x=>Math.round(x*10)),[0,2,4,6]);
 });
+
+import {frameGeometry,FRAMING_MODES} from "../web/src/video-framing.mjs";
+test("landscape and portrait framing preserve aspect except stretch",()=>{
+ const box=(w,h,mode)=>{const {sx,sy,sw,sh,dx,dy,dw,dh}=frameGeometry(w,h,{mode});return [sx,sy,sw,sh,dx,dy,dw,dh];};
+ assert.deepEqual(box(160,90,"fit"),[0,0,160,90,0,3,16,9]);
+ assert.deepEqual(box(90,160,"fit"),[0,0,90,160,3,0,9,16]);
+ assert.deepEqual(box(160,80,"fill"),[40,0,80,80,0,0,16,16]);
+ assert.deepEqual(box(80,160,"fill"),[0,40,80,80,0,0,16,16]);
+ assert.deepEqual(box(160,80,"width"),[0,0,160,80,0,4,16,8]);
+ assert.deepEqual(box(80,160,"width"),[0,40,80,80,0,0,16,16]);
+ assert.deepEqual(box(160,80,"height"),[40,0,80,80,0,0,16,16]);
+ assert.deepEqual(box(80,160,"height"),[0,0,80,160,4,0,8,16]);
+ assert.deepEqual(box(160,80,"stretch"),[0,0,160,80,0,0,16,16]);
+ for(const [mode] of FRAMING_MODES)assert.deepEqual(box(64,64,mode),[0,0,64,64,0,0,16,16]);
+});
+test("crop anchors select edges; invalid framing is rejected",()=>{
+ assert.equal(frameGeometry(160,80,{mode:"fill",x:0}).sx,0);
+ assert.equal(frameGeometry(160,80,{mode:"fill",x:1}).sx,80);
+ assert.equal(frameGeometry(80,160,{mode:"width",y:0}).sy,0);
+ assert.equal(frameGeometry(80,160,{mode:"width",y:1}).sy,80);
+ assert.equal(frameGeometry(160,80,{mode:"fill"}).cropX,true);
+ assert.equal(frameGeometry(80,160,{mode:"fill"}).cropY,true);
+ assert.equal(frameGeometry(160,80,{mode:"fit"}).cropX,false);
+ assert.throws(()=>frameGeometry(0,80));assert.throws(()=>frameGeometry(160,80,{mode:"other"}));assert.throws(()=>frameGeometry(160,80,{x:2}));
+});
+test("streaming reads current framing on every sampled frame",async()=>{
+ const video={paused:false,ended:false,currentTime:0,readyState:2},signal=new AbortController().signal,seen=[];
+ let mode="fit";
+ await streamClip({session:null,video,canvas:null,end:0.5,signal,getFraming:()=>({mode}),sample:(_v,_c,f)=>{seen.push(f.mode);return new Uint8Array(768);},send:async()=>{mode="fill";},wait:async()=>{video.currentTime+=0.1;}});
+ assert.deepEqual(seen,["fit","fill","fill"]);
+});

@@ -246,9 +246,11 @@ test("video tab keeps local full-file preview and plays only the selected clip",
     return Array.from(new Uint8Array(await new Blob(chunks,{type:"video/webm"}).arrayBuffer()));
   });
   await page.getByRole("button",{name:"Choose speaker",exact:true}).click();
-  await page.locator("#nav").getByRole("link",{name:"Sound"}).click();
+  await page.locator("#nav").getByRole("link",{name:"Media"}).click();
   await page.getByRole("link",{name:"Video",exact:true}).click();
   await expect(page.getByRole("heading",{name:"Video clips"})).toBeVisible();
+  await expect(page.getByLabel("Matrix framing").locator("option")).toHaveCount(5);
+  await page.getByLabel("Matrix framing").selectOption("fill");
   await expect(page.getByRole("button",{name:"Fetch full video"})).toBeDisabled();
   await page.getByLabel("I have permission to download and process this video").check();
   await expect(page.getByRole("button",{name:"Fetch full video"})).toBeEnabled();
@@ -308,4 +310,26 @@ test("Music and Video share an independently selected audio sink; missing sink b
   await output.selectOption("");
   await expect(page.locator("audio")).toHaveAttribute("data-test-sink","");
   await expect(page.locator("audio")).toHaveJSProperty("muted",false);
+});
+
+test("matrix preview and transmitted RGB share crop geometry",async({page})=>{
+ await page.goto("/");
+ const pixels=await page.evaluate(async()=>{
+   const {sampleVideo}=await import("/src/video-display.mjs");
+   const source=document.createElement("canvas");source.width=32;source.height=16;
+   Object.defineProperties(source,{videoWidth:{value:32},videoHeight:{value:16}});
+   const ctx=source.getContext("2d");ctx.fillStyle="#f00";ctx.fillRect(0,0,16,16);ctx.fillStyle="#00f";ctx.fillRect(16,0,16,16);
+   const canvas=document.createElement("canvas"),result={};
+   for(const [name,framing] of Object.entries({fit:{mode:"fit"},left:{mode:"fill",x:0},right:{mode:"fill",x:1},stretch:{mode:"stretch"}})){
+     const rgb=sampleVideo(source,canvas,framing),at=(x,y)=>Array.from(rgb.slice((y*16+x)*3,(y*16+x)*3+3));
+     result[name]=[at(0,0),at(8,0),at(15,15)];
+     const rendered=Array.from(canvas.getContext("2d").getImageData(0,0,1,1).data).slice(0,3);
+     if(rendered.join()!==at(0,0).join())throw Error("Preview mismatch");
+   }
+   return result;
+ });
+ expect(pixels.fit).toEqual([[0,0,0],[0,0,0],[0,0,0]]);
+ expect(pixels.left).toEqual([[255,0,0],[255,0,0],[255,0,0]]);
+ expect(pixels.right).toEqual([[0,0,255],[0,0,255],[0,0,255]]);
+ expect(pixels.stretch[0]).toEqual([255,0,0]);expect(pixels.stretch[2]).toEqual([0,0,255]);
 });
