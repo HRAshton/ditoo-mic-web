@@ -85,3 +85,23 @@ test("timeout poisons session rather than repeating a write",async()=>{
   await assert.rejects(s.execute(build("brightness",[41])),ProtocolError);
   assert.equal(writes,2);
 });
+
+test("karaoke flag order matches the reference independently for all switch combinations",()=>{
+  for(let streaming=0;streaming<=1;streaming++)for(let original=0;original<=1;original++)for(let lower_background=0;lower_background<=1;lower_background++){
+    const expected={streaming,original,lower_background,mode:6};
+    const wire=[original,lower_background,streaming,6];
+    for(const model of ["DitooMic","DitooMic5"]){
+      assert.deepEqual(build("karaoke-set",[streaming,original,lower_background,6],model).payload,[0x1e,1,...wire,...Array(8).fill(0)]);
+    }
+    assert.deepEqual(decode("karaoke-get",Uint8Array.from(wire)),expected);
+  }
+});
+test("duplicating a middle frame copies selected artwork and duration, not the next frame",()=>{
+  const s=new Studio();
+  s.current.rgb[0]=13;s.current.duration=123;
+  s.add();s.current.rgb[0]=79;s.current.duration=456;s.index=0;
+  s.add();assert.equal(s.index,1);assert.equal(s.frames.length,3);
+  assert.deepEqual(s.frames.map(f=>[f.rgb[0],f.duration]),[[13,123],[13,123],[79,456]]);
+  s.current.rgb[0]=200;assert.equal(s.frames[0].rgb[0],13);
+  s.step(true);assert.equal(s.index,0);assert.equal(s.frames.length,2);
+});

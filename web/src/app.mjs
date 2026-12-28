@@ -7,7 +7,7 @@ import {Studio,paintCanvas,importImage,download,downloadNative} from "./studio.m
 import {searchGallery,browseGallery,galleryURL,PAGE_SIZE} from "./gallery.mjs";
 import {starterArt,copyStarter} from "./starter-art.mjs";
 import {verifyDevice,connectionMessage,workspaceAllowed} from "./connection.mjs";
-import {VOICES,WEATHER,rgbHex,hexRGB,clockArgs,lightArgs,alarmArgs,powerArgs,timeParts,formatTime,dayMask,wallNow} from "./controls.mjs";
+import {VOICES,WEATHER,rgbHex,hexRGB,clockArgs,lightArgs,alarmArgs,powerArgs,timeParts,formatTime,dayMask,wallNow,parseSlot} from "./controls.mjs";
 import {GAMES,CLOCKS,SLEEP_SOUNDS,withCurrent} from "./presets.mjs";
 const $=id=>document.getElementById(id),main=$("main"),setup=$("setup"),workspace=$("workspace");
 const studio=new Studio(),logs=[];let availableRevision=null,updating=false,session=null,verified=false,busy=false,connecting=false,selectedModel="DitooMic",display=null,lastResponse=null,viewCleanup=()=>{},noticeTimer,setupError="";
@@ -146,7 +146,7 @@ function karaokePage(){
     const voice=select(VOICES.map((v,i)=>[i,v]).filter(([i])=>selectedModel!=="DitooMic5"||![1,2].includes(i)),c.mode);
     const original=check(c.original),background=check(c.lower_background),streaming=check(c.streaming);
     return el("div",{class:"stack"},field("Voice effect",voice),field("Original sound",original),field("Reduce background music",background),field("Streaming mode",streaming),
-      liveButton("Apply voice settings",async()=>{await run("karaoke-set",[Number(streaming.checked),Number(original.checked),Number(background.checked),Number(voice.value)]);const r=(await run("karaoke-get")).data;note(r.mode===Number(voice.value)?"Voice effect read back":"Speaker reported a different setting");},true));
+      liveButton("Apply voice settings",async()=>{const values=[Number(streaming.checked),Number(original.checked),Number(background.checked),Number(voice.value)];await run("karaoke-set",values);const r=(await run("karaoke-get")).data;const actual=[r.streaming,r.original,r.lower_background,r.mode];note(actual.every((value,i)=>value===values[i])?"Voice settings confirmed":"Speaker reported different voice settings");streaming.checked=Boolean(r.streaming);original.checked=Boolean(r.original);background.checked=Boolean(r.lower_background);if(!Array.from(voice.options).some(o=>o.value===String(r.mode)))voice.append(el("option",{value:r.mode},"Current device setting"));voice.value=String(r.mode);},true));
   })),section("Record to memory card",setting("Recording",liveButton("Record",async()=>{if(confirm("Start recording microphone audio to the speaker's memory card?"))await run("record",["start"]);}),action("Stop","record",["stop"]),action("Play recording","record",["play"]),action("Stop playback","record",["stop-playback"])),desc("A memory card is required. Record only with permission.")));
 }
 function scheduleEditor(records,power=false){
@@ -257,7 +257,7 @@ function studioPage(){
   main.append(el("div",{class:"studio"},card("Canvas",row(field("Color",color),field("Tool",tool)),pixels,row(button("Undo",()=>{studio.step(true);refresh();}),button("Redo",()=>{studio.step(false);refresh();}),button("Clear",()=>{studio.clear();refresh();}))),
   el("div",{class:"stack"},card("Timeline",frames,row(button("Duplicate frame",safely(()=>{studio.add();refresh();})),button("Delete frame",()=>{studio.remove();refresh();})),field("Frame duration (ms)",duration),row(preview,button("Play preview",()=>{clearTimeout(previewTimer);tick();}),button("Stop",()=>clearTimeout(previewTimer)))),
   card("Import / export",input,row(button("Project JSON",()=>download(new Blob([JSON.stringify(studio.toJSON())],{type:"application/json"}),"pixel-project.json")),button("PNG",()=>{const c=el("canvas",{width:16,height:16});paintCanvas(c,studio.current);c.toBlob(b=>download(b,"pixel.png"));}),button("Device file",safely(()=>downloadNative(studio.frames))))),
-  card("Device",liveButton("Show on speaker",async()=>{const r=await live("show",s=>show(s,studio.frames));if(r)note(r);},true),field("Stored channel",slot),el("p",{class:"warning"},"Saving overwrites the selected slot. "),liveButton("Save to slot",async()=>{if(!confirm("Overwrite this entire device slot?"))return;const r=await live("slot upload",s=>saveSlot(s,studio.frames,Number(slot.value),true));if(r)note("Transfer sent. Select slot and inspect the display; persistence not verified.");})))));
+  card("Device",liveButton("Show on speaker",async()=>{const r=await live("show",s=>show(s,studio.frames));if(r)note(r);},true),field("Stored channel",slot),el("p",{class:"warning"},"Saving overwrites the selected slot. "),liveButton("Save to slot",async()=>{const target=parseSlot(slot.value);if(!confirm("Overwrite all artwork in device slot "+target+"?"))return;const r=await live("slot upload",s=>saveSlot(s,studio.frames,target,true));if(r)note("Transfer sent. Select slot and inspect the display; persistence not verified.");})))));
   refresh();viewCleanup=()=>{clearTimeout(previewTimer);window.removeEventListener("pointerup",stop);window.removeEventListener("pointercancel",stop);};
 }
 function galleryPage(){

@@ -28,3 +28,11 @@ export function timeParts(value){
 export function formatTime(h,m){return String(h).padStart(2,"0")+":"+String(m).padStart(2,"0");}
 export function dayMask(days){return days.reduce((n,v,i)=>n|(v?1<<i:0),0);}
 export function wallNow(d=new Date()){return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,19);}
+
+/** A blank input is not slot zero. Validate before asking for overwrite consent. */
+export function parseSlot(value){
+  if(typeof value!=="string"||!/^\d+$/.test(value.trim()))throw Error("Choose a slot number from 0 to 254");
+  const slot=Number(value);
+  if(!Number.isInteger(slot)||slot<0||slot>254)throw Error("Choose a slot number from 0 to 254");
+  return slot;
+}
