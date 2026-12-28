@@ -212,3 +212,22 @@ test("native gallery preview imports and temporarily displays artwork on click",
   expect(await page.evaluate(()=>window.serialTest.writes.some(x=>x.op===0x8c))).toBe(false);
   expect(await page.evaluate(()=>JSON.parse(localStorage.getItem("ditoo-draft")).frames[0].rgb.slice(0,3))).toEqual([210,34,56]);
 });
+
+test("gallery falls back to a bounded PNG and rejects oversized automatic previews",async({page})=>{
+  await mockSerial(page);
+  await page.route("https://app.divoom-gz.com/**",r=>r.fulfill({json:{ReturnCode:0,FileList:[
+    {GalleryId:31,FileName:"Fallback art",FileId:"group1/M00/bad",GifUrl:"https://f.divoom-gz.com/group1/M00/fallback.png",FileSize:1},
+    {GalleryId:32,FileName:"Oversized art",FileId:"group1/M00/large.png",FileSize:1}
+  ]}}));
+  const headers={"access-control-allow-origin":"*"};
+  await page.route("https://f.divoom-gz.com/group1/M00/bad",r=>r.fulfill({status:404,headers}));
+  await page.route("https://f.divoom-gz.com/group1/M00/fallback.png",async r=>{
+    const png=await page.evaluate(()=>{const c=document.createElement("canvas");c.width=c.height=16;const ctx=c.getContext("2d");ctx.fillStyle="#ff0000";ctx.fillRect(0,0,16,16);return c.toDataURL("image/png").split(",")[1];});
+    return r.fulfill({body:Buffer.from(png,"base64"),contentType:"image/png",headers});
+  });
+  await page.route("https://f.divoom-gz.com/group1/M00/large.png",r=>r.fulfill({body:Buffer.from([137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,16,0,0,0,16,0,8,2,0,0,0,0,0,0,0,0,0,0,0,73,69,78,68,0,0,0,0]),contentType:"image/png",headers}));
+  await page.goto("/#gallery");await page.getByRole("button",{name:"Choose speaker",exact:true}).click();
+  const good=page.getByRole("button",{name:"Select Fallback art",exact:true}),bad=page.getByRole("button",{name:"Select Oversized art",exact:true});
+  await expect(good).toBeEnabled();await expect(bad).toContainText("Preview unavailable");await expect(bad).toBeDisabled();
+  expect(await good.locator("canvas").evaluate(c=>Array.from(c.getContext("2d").getImageData(0,0,1,1).data))).toEqual([255,0,0,255]);
+});
