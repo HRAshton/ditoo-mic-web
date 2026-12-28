@@ -15,3 +15,5 @@ CI tests URL and range validation, the full-file downloader contract with a fake
 ## Matrix framing
 
 Fit entire video preserves the whole picture. Fill square crops without stretching; Fit width and Fit height fix the corresponding source dimension to the matrix, cropping or padding the other. Stretch changes the aspect ratio. Choose horizontal and vertical alignment on cropped axes. Preview and transmitted pixels use the same geometry, and framing can be changed during playback without reloading the source. Default: Fit entire video.
+
+Audio output selection hides unrelated devices when at least one output label contains `ditoo` (case-insensitive). System default and the current explicit choice remain accessible. If there are no Ditoo matches, all outputs are shown. Prefer a stereo Bluetooth output if separately listed. To investigate audio stutter, compare Preview clip (no matrix writes) against Play clip on Ditoo; stutter in both modes is not explained by frame traffic alone.

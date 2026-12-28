@@ -333,3 +333,23 @@ test("matrix preview and transmitted RGB share crop geometry",async({page})=>{
  expect(pixels.right).toEqual([[0,0,255],[0,0,255],[0,0,255]]);
  expect(pixels.stretch[0]).toEqual([255,0,0]);expect(pixels.stretch[2]).toEqual([0,0,255]);
 });
+
+test("audio output list prefers Ditoo and falls back when none are visible",async({page})=>{
+ await mockSerial(page);
+ await page.addInitScript(()=>{
+  const md=new EventTarget();
+  const pc={kind:"audiooutput",deviceId:"pc",label:"PC speakers"};
+  const dit={kind:"audiooutput",deviceId:"ditoo",label:"DITOO Mic"};
+  let list=[pc,dit];
+  md.enumerateDevices=async()=>list;
+  Object.defineProperty(navigator,"mediaDevices",{value:md,configurable:true});
+  Object.defineProperty(HTMLMediaElement.prototype,"setSinkId",{configurable:true,value:async function(){}});
+  window.hideDitoo=()=>{list=[pc];md.dispatchEvent(new Event("devicechange"));};
+ });
+ await page.goto("/#video");
+ await page.getByRole("button",{name:"Choose speaker",exact:true}).click();
+ const output=page.getByLabel("Audio output",{exact:true});
+ await expect(output.locator("option")).toHaveText(["System default","DITOO Mic"]);
+ await page.evaluate(()=>window.hideDitoo());
+ await expect(output.locator("option")).toHaveText(["System default","PC speakers"]);
+});

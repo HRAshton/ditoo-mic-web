@@ -9,6 +9,13 @@ export function outputOptions(devices){
   }
   return result;
 }
+// Filter the displayed list, never the set used to check sink availability.
+// Preserve the system default and an explicitly chosen non-Ditoo output.
+export function visibleOutputs(options,currentId=""){
+  return options.some(o=>o.id&&/ditoo/i.test(o.label))
+    ? options.filter(o=>!o.id||o.id===currentId||/ditoo/i.test(o.label))
+    : options.slice();
+}
 export function outputError(error){
   if(error?.name==="NotAllowedError"||error?.name==="SecurityError")return "Audio output permission was not granted. Choose or allow access to the speaker.";
   if(error?.name==="NotFoundError")return "Selected audio output is unavailable. Reconnect it or choose another output.";
@@ -32,7 +39,7 @@ export function audioOutputControl({media,el,button,field,row,desc}){
     if(disposed)return;
     select.disabled=!supported||busy;refresh.disabled=!supported||busy;
     choose.disabled=!supported||busy||!(devices?.selectAudioOutput||devices?.getUserMedia);
-    const entries=options.slice();
+    const entries=visibleOutputs(options,selected.id);
     if(!entries.some(o=>o.id===selected.id))entries.push({id:selected.id,label:selected.label+" (unavailable)"});
     select.replaceChildren(...entries.map(o=>el("option",{value:o.id},o.label)));select.value=selected.id;
   }
@@ -102,6 +109,7 @@ export function audioOutputControl({media,el,button,field,row,desc}){
   }
   return {
     element:el("div",{class:"stack"},field("Audio output",select),row(choose,refresh),status,
+      desc("Ditoo outputs are shown when available; otherwise all outputs are listed. Prefer Stereo over Hands-Free if both are available."),
       desc(typeof devices?.selectAudioOutput==="function"?"Choose a paired Bluetooth audio output.":"If the speaker is missing, Allow device discovery may request microphone permission. The microphone stream is stopped immediately; no audio is recorded.")),
     ensure(){if(!ready||busy)throw Error("Select an available audio output first.");},
     dispose(){disposed=true;block();media.removeEventListener("play",guard);devices?.removeEventListener?.("devicechange",refreshList);}
