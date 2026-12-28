@@ -127,7 +127,7 @@ export function videoPage({main,el,button,field,row,section,desc,intro,tabs,safe
     }catch(e){if(!signal.aborted&&!disposed)message.textContent=e.message;}
     finally{clearInterval(guard);video.pause();playback=null;activeRange=null;previewFrame();update();}
   }
-  const proxyDetails=el("details",{},el("summary",{},"Experimental downloader settings"),field("Trusted CORS proxy",proxy),desc("Use your working yt-dlp-wasm-compatible proxy if direct requests fail. Requests go through the configured proxy. No account cookies are sent."));
+  const proxyDetails=el("details",{},el("summary",{},"Experimental downloader settings"),field("Trusted CORS proxy",proxy),desc("Use your working yt-dlp-wasm-compatible proxy if direct requests fail. Requests go through the configured proxy. No account cookies are sent."),el("a",{href:new URL("./vendor/yt-dlp-wasm/THIRD-PARTY.txt",import.meta.url).href,target:"_blank",rel:"noopener noreferrer"},"Downloader license and source"),el("a",{href:"https://github.com/Project516/yt-dlp-wasm/tree/js-v0.9.5",target:"_blank",rel:"noopener noreferrer"},"Upstream source (0.9.5)"));
   main.append(section("Load video",field("YouTube link",url),field("I have permission to download and process this video",consent),row(load,cancel),proxyDetails,field("Or open a local video",local),message),
     section("Local preview",title,el("div",{class:"video-layout"},video,el("div",{class:"matrix-preview"},canvas,desc("16 × 16 · experimental 5 fps"))),
       el("div",{class:"video-framing"},field("Matrix framing",framingMode),el("div",{class:"video-align"},field("Horizontal crop position",alignX),field("Vertical crop position",alignY)),framingHelp),
