@@ -1,5 +1,5 @@
-const api="https://appin.divoom-gz.com/";
-const files="https://fin.divoom-gz.com/";
+const api="https://app.divoom-gz.com/";
+const files="https://f.divoom-gz.com/";
 export const galleryURL="https://divoom.com/pages/divoom-gallery";
 export const PAGE_SIZE=20;
 export function httpsURL(value){
@@ -25,7 +25,7 @@ export function normalizeGallery(result){
     const image=images.find(u=>u&&/\.(gif|png|webp|jpe?g|apng)(?:[?#]|$)/i.test(u))??null;
     const size=({1:16,2:32,4:64,8:25,16:128,32:256})[Number(v.FileSize)]??0;
     return {id:Number.isSafeInteger(id)&&id>0?id:null,title:String(v.FileName??v.Title??v.Name??"Untitled"),
-      artist:String(v.userName??v.UserName??v.NickName??""),source,image,
+      artist:String(v.userName??v.UserName??v.NickName??""),source,image,asset,
       width:Number(v.Width??size),height:Number(v.Height??size)};
   });
 }
@@ -33,7 +33,7 @@ export function normalizeGallery(result){
 async function request(command,extra,page,fetcher,signal){
   if(!Number.isInteger(page)||page<1||page>500)throw Error("Invalid page");
   const start=(page-1)*PAGE_SIZE+1;
-  const body={Command:command,UserId:0,Token:0,DeviceId:0,StartNum:start,EndNum:start+PAGE_SIZE-1,
+  const body={Command:command,StartNum:start,EndNum:start+PAGE_SIZE-1,
     Classify:0,FileSize:1,FileType:5,FileSort:1,RefreshIndex:0,Version:19,...extra};
   const timeout=AbortSignal.timeout(12000);
   const res=await fetcher(new URL(command,api).href,{method:"POST",credentials:"omit",

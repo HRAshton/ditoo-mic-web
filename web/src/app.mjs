@@ -5,6 +5,7 @@ import {commands,build,decode} from "./commands.mjs";
 import {show,saveSlot} from "./pixels.mjs";
 import {Studio,paintCanvas,importImage,download,downloadNative} from "./studio.mjs";
 import {searchGallery,browseGallery,galleryURL,PAGE_SIZE} from "./gallery.mjs";
+import {fetchArtwork} from "./gallery-art.mjs";
 import {starterArt,copyStarter} from "./starter-art.mjs";
 import {verifyDevice,connectionMessage,workspaceAllowed} from "./connection.mjs";
 import {VOICES,WEATHER,rgbHex,hexRGB,clockArgs,lightArgs,alarmArgs,powerArgs,timeParts,formatTime,dayMask,wallNow,parseSlot} from "./controls.mjs";
@@ -264,19 +265,68 @@ function galleryPage(){
   intro("Gallery");tabs("gallery");
   const query=el("input",{type:"search",placeholder:"Search artwork",maxlength:100,"aria-label":"Artwork search"});
   const results=el("div",{class:"gallery-grid"}),message=el("p",{role:"status","aria-live":"polite"});
-  const category=select([["recommended","Recommended"],["new","New"],["cartoons","Cartoons"],["emoji","Emoji"],["nature","Nature"],["patterns","Patterns"]],"recommended");
-  let page=1,requestId=0,activeQuery="",activeCategory="recommended",request=null,disposed=false;
+  const category=select([["recommended","Recommended"],["new","New"],["cartoons","Characters"],["emoji","Emoji"],["nature","Nature"],["patterns","Patterns"]],"recommended");
+  const auto=check(readPref("ditoo-gallery-auto")!=="off");
+  auto.onchange=()=>writePref("ditoo-gallery-auto",auto.checked?"on":"off");
+  let page=1,requestId=0,activeQuery="",activeCategory="recommended",request=null,disposed=false,selecting=false;
   const previous=button("Previous",()=>load(page-1)),next=button("Next",()=>load(page+1));
+  const previews=new Set(),reduceMotion=matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const previewTimer=setInterval(()=>{
+    if(reduceMotion||document.hidden)return;
+    const now=performance.now();
+    for(const p of previews){if(!p.canvas.isConnected){previews.delete(p);continue;}if(p.frames.length>1&&now>=p.at){p.index=(p.index+1)%p.frames.length;paintCanvas(p.canvas,p.frames[p.index]);p.at=now+Math.max(25,p.frames[p.index].duration);}}
+  },25);
   previous.disabled=next.disabled=true;
-  function openStarter(item){
-    studio.checkpoint();studio.frames=copyStarter(item);studio.index=0;location.hash="studio";
+  function animate(canvas,frames){paintCanvas(canvas,frames[0]);previews.add({canvas,frames,index:0,at:performance.now()+frames[0].duration});}
+  async function selectArtwork(frames){
+    if(disposed||selecting)return;
+    selecting=true;
+    try{
+      if(busy||!allowed())throw Error("Wait for the current operation to finish");
+      studio.checkpoint();studio.frames=frames.map(f=>({rgb:f.rgb.slice(),duration:f.duration}));studio.index=0;
+      writePref("ditoo-draft",JSON.stringify(studio.toJSON()));
+      if(auto.checked){
+        // Temporary display only. Never overwrite a stored slot from the gallery.
+        try{const r=await live("gallery display",s=>show(s,studio.frames));if(r)note("Artwork sent to speaker");}
+        catch(e){note("Artwork imported. Could not show it on the speaker: "+e.message);}
+      }
+      if(!disposed&&allowed())location.hash="studio";
+    }finally{selecting=false;}
   }
   const samples=el("div",{class:"gallery-grid"},...starterArt.map(item=>{
-    const preview=el("canvas",{width:16,height:16,"aria-hidden":"true"});paintCanvas(preview,item.frames[0]);
-    return el("article",{class:"gallery-item"},preview,el("h3",{},item.title),button("Edit",()=>openStarter(item)));
+    const canvas=el("canvas",{width:16,height:16,"aria-hidden":"true"});animate(canvas,item.frames);
+    const choose=liveButton("",()=>selectArtwork(copyStarter(item)));choose.className="gallery-preview";choose.setAttribute("aria-label","Select "+item.title);choose.append(canvas);
+    return el("article",{class:"gallery-item"},choose,el("h3",{},item.title));
   }));
+  function tile(item,signal){
+    const canvas=el("canvas",{width:16,height:16,"aria-hidden":"true"});
+    const preview=liveButton("",async()=>{
+      if(!frames){note("Artwork preview is not ready");return;}
+      await selectArtwork(frames);
+    });
+    preview.className="gallery-preview";preview.setAttribute("aria-label","Select "+item.title);preview.disabled=true;preview.removeAttribute("data-live");
+    // A live button may be re-enabled by global state(). Guard the handler
+    // until its content is decoded, including while a transfer is running.
+    const placeholder=el("span",{class:"gallery-placeholder"},"Loading…");
+    preview.append(placeholder);
+    const source=el("a",{href:item.source,target:"_blank",rel:"noopener noreferrer"},"Open original");
+    const c=el("article",{class:"gallery-item"},preview,el("h3",{},item.title),desc(item.artist||"Divoom community"),source);
+    let frames=null;
+    async function prepare(){
+      try{
+        frames=await fetchArtwork(item,signal);
+        if(disposed||signal.aborted)return;
+        preview.replaceChildren(canvas);animate(canvas,frames);preview.dataset.live="";preview.disabled=busy||!allowed();
+      }catch(e){
+        if(disposed||signal.aborted)return;
+        placeholder.textContent="Preview unavailable";preview.removeAttribute("data-live");preview.disabled=true;
+        source.textContent="Download from Divoom";
+      }
+    }
+    return {element:c,prepare};
+  }
   async function load(target=1){
-    if(disposed)return;
+    if(disposed||selecting)return;
     const q=query.value.trim(),cat=category.value;
     if(q!==activeQuery||cat!==activeCategory)target=1;
     page=Math.max(1,Math.min(500,target));activeQuery=q;activeCategory=cat;
@@ -288,27 +338,16 @@ function galleryPage(){
       const items=q?await searchGallery(q,page,fetch,controller.signal):await browseGallery(cat,page,fetch,controller.signal);
       if(disposed||id!==requestId)return;
       message.textContent=items.length?(q?"Search results":"Community artwork")+" · Page "+page:"No artwork found. Try a different category or search.";
-      for(const item of items){
-        const c=el("article",{class:"gallery-item"});
-        if(item.image){
-          const img=el("img",{src:item.image,alt:item.title,loading:"lazy",referrerpolicy:"no-referrer"});
-          img.onerror=()=>{img.replaceWith(el("div",{class:"gallery-placeholder"},"Preview unavailable"));};c.append(img);
-        }else c.append(el("div",{class:"gallery-placeholder"},"View on Divoom"));
-        c.append(el("h3",{},item.title),desc(item.artist||"Divoom community"),
-          el("a",{href:item.source,target:"_blank",rel:"noopener noreferrer"},"Open artwork"));
-        if(item.image)c.append(button("Edit in studio",safely(async()=>{
-          const res=await fetch(item.image,{credentials:"omit",signal:AbortSignal.timeout(15000)});
-          if(!res.ok)throw Error("Image download failed. Download it from Divoom and import the file.");
-          const imported=await importImage(await res.blob());if(disposed)return;
-          studio.checkpoint();studio.frames=imported;studio.index=0;location.hash="studio";
-        })));
-        results.append(c);
-      }
+      const tiles=items.map(item=>tile(item,controller.signal));
+      results.append(...tiles.map(t=>t.element));
       previous.disabled=page<=1;next.disabled=page>=500||items.length<PAGE_SIZE;
+      let index=0;
+      // At most three artwork downloads at once, cancelled when changing the listing.
+      await Promise.all(Array.from({length:Math.min(3,tiles.length)},async()=>{while(!controller.signal.aborted&&index<tiles.length)await tiles[index++].prepare();}));
     }catch(e){
       if(disposed||id!==requestId)return;
       message.replaceChildren(document.createTextNode("Community gallery is unavailable. "),
-        button("Retry",()=>load(page)),document.createTextNode(" You can still use the starter artwork below."));
+        button("Retry",()=>load(page)),document.createTextNode(" You can still use starter artwork or open the official gallery."));
       if(e.code!==undefined)message.append(el("small",{class:"description"}," (Divoom error "+String(e.code)+": "+e.message+")"));
       previous.disabled=page<=1;
     }
@@ -316,10 +355,10 @@ function galleryPage(){
   const form=el("form",{class:"row"},query,el("button",{type:"submit",class:"primary"},"Search"),button("Clear",()=>{query.value="";load(1);}));
   form.onsubmit=e=>{e.preventDefault();load(1);};
   category.onchange=()=>{query.value="";load(1);};
-  main.append(section("Starter artwork",desc("Ready to edit. No download required."),samples),
-    section("Divoom community",form,field("Browse by category",category),message,results,row(previous,next),
-      el("a",{href:galleryURL,target:"_blank",rel:"noopener noreferrer"},"Browse the official gallery")));
-  viewCleanup=()=>{disposed=true;request?.abort();};load(1);
+  main.append(section("Divoom community",form,row(field("Browse by category",category),field("Show on speaker when selected",auto)),message,results,row(previous,next),
+      el("a",{href:galleryURL,target:"_blank",rel:"noopener noreferrer"},"Browse the official gallery")),
+    section("Starter artwork",desc("Available without internet. Click a preview to select."),samples));
+  viewCleanup=()=>{disposed=true;request?.abort();clearInterval(previewTimer);previews.clear();};load(1);
 }
 function audioExtra(){
   const audio=el("audio",{controls:""}),file=el("input",{type:"file",accept:"audio/*"}),url=el("input",{type:"url",placeholder:"https://…","aria-label":"Radio stream URL"});let objectURL;

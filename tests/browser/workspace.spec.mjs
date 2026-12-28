@@ -92,7 +92,7 @@ test("mobile layout and lost connection",async({page},info)=>{
 test("gallery starts with local artwork and loads recommendations before search",async({page},info)=>{
   await mockSerial(page);
   const requests=[];
-  await page.route("https://appin.divoom-gz.com/**",async route=>{
+  await page.route("https://app.divoom-gz.com/**",async route=>{
     const body=route.request().postDataJSON();requests.push(body);
     await route.fulfill({json:{ReturnCode:0,FileList:[{GalleryId:1,FileName:body.Command==="SearchGalleryV3"?"Found cat":"Recommended art",userName:"Artist",FileSize:1}]}});
   });
@@ -107,11 +107,12 @@ test("gallery starts with local artwork and loads recommendations before search"
   await expect(page.getByRole("heading",{name:"Found cat"})).toBeVisible();
   expect(requests.at(-1).Keywords).toBe("cat");
   await page.screenshot({path:info.outputPath("gallery.png")});
-  await page.getByRole("article").filter({has:page.getByRole("heading",{name:"Heart",exact:true})}).getByRole("button",{name:"Edit",exact:true}).click();
+  await page.getByLabel("Show on speaker when selected").uncheck();
+  await page.getByRole("button",{name:"Select Heart",exact:true}).click();
   await expect(page.getByRole("heading",{name:"Pixel editor"})).toBeVisible();
 });
 test("starter artwork remains available if gallery rejects request",async({page})=>{
-  await mockSerial(page);await page.route("https://appin.divoom-gz.com/**",r=>r.fulfill({json:{ReturnCode:10,ReturnMessage:"Command is not match"}}));
+  await mockSerial(page);await page.route("https://app.divoom-gz.com/**",r=>r.fulfill({json:{ReturnCode:10,ReturnMessage:"Command is not match"}}));
   await page.goto("/#gallery");await page.getByRole("button",{name:"Choose speaker",exact:true}).click();
   await expect(page.getByText("Community gallery is unavailable.",{exact:false})).toBeVisible();
   await expect(page.getByRole("heading",{name:"Heart",exact:true})).toBeVisible();
@@ -190,4 +191,24 @@ test("karaoke switches reflect wire order and verify all readback flags",async({
   await expect(page.locator("#notice")).toContainText("Speaker reported different voice settings");
   await expect(page.getByLabel("Original sound")).not.toBeChecked();
   await expect(page.getByLabel("Reduce background music")).toBeChecked();
+});
+
+test("native gallery preview imports and temporarily displays artwork on click",async({page})=>{
+  const {createCipheriv}=await import("node:crypto");
+  const raw=Buffer.alloc(768);raw[0]=210;raw[1]=34;raw[2]=56;
+  const cipher=createCipheriv("aes-128-cbc","78hrey23y28ogs89","1234567890123456");cipher.setAutoPadding(false);
+  const payload=Buffer.concat([Buffer.from([8]),cipher.update(raw),cipher.final()]);
+  await mockSerial(page);
+  await page.route("https://app.divoom-gz.com/**",r=>r.fulfill({json:{ReturnCode:0,FileList:[{GalleryId:12,FileName:"Native art",FileId:"group1/M00/native",FileSize:1}]}}));
+  let downloads=0;
+  await page.route("https://f.divoom-gz.com/group1/M00/native",r=>{downloads++;return r.fulfill({body:payload,contentType:"application/octet-stream",headers:{"access-control-allow-origin":"*"}});});
+  await page.goto("/#gallery");await page.getByRole("button",{name:"Choose speaker",exact:true}).click();
+  const choose=page.getByRole("button",{name:"Select Native art",exact:true});
+  await expect(choose).toBeEnabled();
+  expect(await choose.locator("canvas").evaluate(c=>Array.from(c.getContext("2d").getImageData(0,0,1,1).data))).toEqual([210,34,56,255]);
+  await choose.click();await expect(page.getByRole("heading",{name:"Pixel editor"})).toBeVisible({timeout:10000});
+  expect(downloads).toBe(1);
+  expect(await page.evaluate(()=>window.serialTest.writes.some(x=>x.op===0x44))).toBe(true);
+  expect(await page.evaluate(()=>window.serialTest.writes.some(x=>x.op===0x8c))).toBe(false);
+  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem("ditoo-draft")).frames[0].rgb.slice(0,3))).toEqual([210,34,56]);
 });
