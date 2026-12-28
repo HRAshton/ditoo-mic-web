@@ -121,7 +121,7 @@ test("game and clock presets use meaningful labels and correct device values",as
   await mockSerial(page);await connect(page);
   await page.locator("#nav").getByRole("link",{name:"Tools"}).click();
   await page.getByRole("link",{name:"Games",exact:true}).click();
-  const game=page.getByLabel("Game",{exact:true});
+  const game=page.getByRole("combobox",{name:"Game",exact:true});
   await expect(game.locator("option")).toHaveCount(15);
   await game.selectOption({label:"Gomoku"});
   await page.getByRole("button",{name:"Start game",exact:true}).click();
@@ -134,4 +134,30 @@ test("game and clock presets use meaningful labels and correct device values",as
   await page.getByLabel("Clock design").selectOption({label:"Analog hands"});
   await page.getByRole("button",{name:"Apply clock",exact:true}).click();
   await expect.poll(()=>page.evaluate(()=>window.serialTest.writes.find(x=>x.op===0x45&&x.payload.length===10)?.payload[2])).toBe(12);
+});
+
+test("new release is detected in an open tab and reloaded on user request",async({page})=>{
+  await mockSerial(page);
+  const old="a".repeat(40),next="b".repeat(40);
+  let latest=old,loaded=false;
+  await page.route("**/version.json?*",r=>r.fulfill({json:{revision:latest}}));
+  await page.route("http://127.0.0.1:8000/?**",async route=>{
+    const response=await route.fetch();const revision=new URL(route.request().url()).searchParams.get("v")===next?next:old;
+    await route.fulfill({response,body:(await response.text()).replace('name="ditoo-build" content="development"','name="ditoo-build" content="'+revision+'"')});
+  });
+  await page.goto("/?v="+old+"#studio");
+  await page.getByRole("button",{name:"Choose speaker",exact:true}).click();
+  await expect(page.getByRole("heading",{name:"Pixel editor"})).toBeVisible();
+  await expect(page.getByRole("button",{name:"Update available"})).toBeHidden();
+  await page.getByRole("button",{name:"Pixel 1, 1",exact:true}).click();
+  latest=next;
+  await page.evaluate(()=>window.dispatchEvent(new Event("focus")));
+  const update=page.getByRole("button",{name:"Update available"});
+  await expect(update).toBeVisible();
+  // Do not navigate on detection while the user is working.
+  expect(page.url()).toContain("v="+old);
+  await update.click();
+  await expect(page).toHaveURL(new RegExp("v="+next+"#studio$"));
+  await expect(page.getByRole("heading",{name:"Connect your Ditoo"})).toBeVisible();
+  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem("ditoo-draft")).frames[0].rgb.slice(0,3))).toEqual([223,82,61]);
 });

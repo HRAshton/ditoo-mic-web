@@ -2,6 +2,8 @@
 import importlib.util
 from pathlib import Path
 import unittest
+import tempfile
+import json
 from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location(
@@ -47,6 +49,27 @@ class TestedPages(unittest.TestCase):
 
     def test_force_pushed_away_commit_is_not_eligible(self):
         self.assertIsNone(self.select([run(4,D)],{},BRANCH,D))
+
+    def test_release_stamps_entire_module_graph_and_manifest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "src").mkdir()
+            (root / "src" / "app.mjs").write_text('import "./other.mjs";', encoding="utf-8")
+            (root / "src" / "other.mjs").write_text("export {};", encoding="utf-8")
+            (root / "style.css").write_text("body {}", encoding="utf-8")
+            (root / "index.html").write_text(
+                '<head><meta name="ditoo-build" content="development">'
+                '<link href="./style.css"></head><script type="module">const entry = "./src/app.mjs";</script>',
+                encoding="utf-8")
+            pages.stamp_release(root, A)
+            index = (root / "index.html").read_text()
+            self.assertIn("./_build/" + A + "/src/app.mjs", index)
+            self.assertIn("./_build/" + A + "/style.css", index)
+            self.assertIn('content="' + A + '"', index)
+            self.assertEqual(json.loads((root / "version.json").read_text()), {"revision": A})
+            self.assertEqual((root / "_build" / A / "src" / "app.mjs").read_text(), 'import "./other.mjs";')
+            self.assertTrue((root / "_build" / A / "src" / "other.mjs").exists())
+            self.assertFalse((root / "src").exists())
 
 if __name__ == "__main__":
     unittest.main()

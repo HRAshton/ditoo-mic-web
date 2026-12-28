@@ -1,10 +1,42 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>Ditoo Studio</title><link rel="stylesheet" href="./style.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="ditoo-build" content="development"><title>Ditoo Studio</title><link rel="stylesheet" href="./style.css"></head>
 <body>
-<header class="header"><a class="brand" href="#dashboard">ditoo<span>studio</span></a><div class="connect"><span id="status" role="status">Not connected</span><button id="disconnect" hidden>Disconnect</button><button id="theme" aria-label="Switch color theme" title="Switch color theme">◐</button></div></header>
+<header class="header"><a class="brand" href="#dashboard">ditoo<span>studio</span></a><div class="connect"><span id="status" role="status">Not connected</span><button id="update-app" class="primary" hidden>Update available</button><button id="disconnect" hidden>Disconnect</button><button id="theme" aria-label="Switch color theme" title="Switch color theme">◐</button></div></header>
 <section id="setup" class="setup" aria-labelledby="setup-title"></section>
 <div class="shell" id="workspace" hidden><nav id="nav" aria-label="Main navigation"><a href="#dashboard">Device</a><a href="#studio">Create</a><a href="#audio">Sound</a><a href="#alarms">Schedules</a><a href="#tools">Tools</a><a href="#settings" class="nav-settings">Settings</a></nav><main id="main" tabindex="-1"></main></div>
 <aside class="notice" id="notice" role="status" aria-live="polite" hidden></aside>
 <footer><a href="https://github.com/HRAshton/ditoo-mic-web" target="_blank" rel="noopener">Ditoo Studio · Source</a></footer>
-<script type="module" src="./src/app.mjs"></script></body></html>
+<script type="module">
+const build = document.querySelector('meta[name="ditoo-build"]').content;
+const entry = "./src/app.mjs";
+let redirecting = false;
+if (/^[0-9a-f]{40}$/.test(build)) {
+  try {
+    const manifest = new URL("./version.json", location.href);
+    manifest.searchParams.set("_", String(Date.now()));
+    const response = await fetch(manifest, {cache:"no-store", signal:AbortSignal.timeout(4000)});
+    if (response.ok) {
+      const {revision} = await response.json();
+      if (/^[0-9a-f]{40}$/.test(revision) && revision !== build) {
+        const url = new URL(location.href);
+        if (url.searchParams.get("v") !== revision) {
+          url.searchParams.set("v", revision);
+          redirecting = true;
+          location.replace(url.href);
+        }
+      }
+    }
+  } catch {}
+}
+if (!redirecting) {
+  try { await import(entry); }
+  catch {
+    const setup = document.getElementById("setup");
+    const title = document.createElement("h1");title.textContent = "An update could not be loaded";
+    const retry = document.createElement("button");retry.textContent = "Reload app";
+    retry.onclick = () => {const url=new URL(location.href);url.searchParams.set("reload",String(Date.now()));location.replace(url.href);};
+    setup.replaceChildren(title,retry);
+  }
+}
+</script></body></html>

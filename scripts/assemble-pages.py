@@ -18,6 +18,29 @@ def slug(ref):
         raise ValueError(f"invalid preview path: {ref}")
     return value
 
+def stamp_release(path, revision):
+    """Version the whole module graph, CSS, and per-site release manifest."""
+    if not re.fullmatch(r"[0-9a-f]{40}", revision):
+        raise ValueError("Invalid release revision")
+    entry = path / "index.html"
+    content = entry.read_text(encoding="utf-8")
+    target = path / "_build" / revision
+    target.mkdir(parents=True, exist_ok=False)
+    for name in ("src", "style.css"):
+        shutil.move(str(path / name), str(target / name))
+    prefix = "./_build/" + revision + "/"
+    # Also handle older, already-tested branch revisions with static script tags.
+    marker = '<meta name="ditoo-build" content="development">'
+    if marker in content:
+        content = content.replace(marker, f'<meta name="ditoo-build" content="{revision}">')
+    else:
+        content = content.replace("</head>", f'<meta name="ditoo-build" content="{revision}"></head>', 1)
+    for name in ("src/app.mjs", "style.css"):
+        content = content.replace('"./' + name + '"', '"' + prefix + name + '"')
+    entry.write_text(content, encoding="utf-8")
+    (path / "version.json").write_text(json.dumps({"revision": revision}), encoding="utf-8")
+
+
 def copy_site(ref, path):
     path.mkdir(parents=True, exist_ok=True)
     with tarfile.open(fileobj=io.BytesIO(git("archive", ref, "web"))) as tar:
@@ -35,6 +58,7 @@ def copy_site(ref, path):
                 shutil.copyfileobj(source, dest)
     for module in path.rglob("*.mjs"):
         subprocess.run(["node", "--check", str(module)], check=True)
+    stamp_release(path, ref)
 
 def ancestor(sha, head):
     if not re.fullmatch(r"[0-9a-f]{40}", sha or ""):
@@ -100,7 +124,7 @@ def main():
     current_sha = os.environ["TESTED_SHA"]
     if not re.fullmatch(r"[0-9a-f]{40}", current_sha):
         raise ValueError("Missing validated commit")
-    reserved = {"src", "index-html", "style-css", "previews-json", "revisions-json"}
+    reserved = {"src", "index-html", "style-css", "previews-json", "revisions-json", "version-json", "build"}
     for name in sorted(refs):
         if name == "HEAD":
             continue
