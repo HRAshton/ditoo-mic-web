@@ -19,3 +19,11 @@ The GitHub Pages environment may require administrative approval even after test
 Each published site has a version.json manifest containing its exact tested commit. All JavaScript modules and CSS are served from _build/<commit>/, so the browser cannot mix cached files from different revisions. Relative module imports remain within that release. On opening a cached HTML page, the bootstrap checks the manifest without using the browser cache and navigates once to a revision-specific URL if necessary.
 
 Open tabs check the manifest every minute and when they regain focus. The Update available button preserves the pixel draft, closes the Bluetooth session, and reloads the same page/branch and section with the new revision. It is disabled during device operations. Reconnection is required after an update. GitHub Pages CDN propagation is outside the app's control; the new revision becomes available when the manifest and release assets are served.
+
+## Retrying publication
+
+Each deployment attempt uploads and deploys an artifact named `github-pages-<run-id>-<run-attempt>`. Re-running the failed publish job cannot select an older artifact with the default name. Browser screenshots are also named by attempt. The tests dependency and shared Pages deployment concurrency are unchanged.
+
+## Shared preview dependencies
+
+The publisher reads the selected tested revision's tracked `web/src/video-vendor.json`, not the triggering branch's application files. It prepares the allowlisted pinned video runtime from the publisher's own helper before stamping the revision. No code from a selected preview is executed to build dependencies, and npm lifecycle scripts are disabled. Unsupported package manifests fail publication instead of producing a broken site. This infrastructure must be present in every branch allowed to deploy; merge the publisher fix into main before depending on video previews, and update or disable legacy deployment branches. Old workflow runs must not be re-run after this migration. Branches without the manifest have no video dependencies in their release.

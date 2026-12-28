@@ -58,6 +58,10 @@ def copy_site(ref, path):
                 shutil.copyfileobj(source, dest)
     for module in path.rglob("*.mjs"):
         subprocess.run(["node", "--check", str(module)], check=True)
+    if (path / "src" / "video-vendor.json").is_file():
+        # Resolve from the publisher checkout, never execute a script from a selected preview.
+        helper = Path(__file__).resolve().with_name("prepare-video-vendor.py")
+        subprocess.run(["python3", str(helper), str(path / "src")], check=True)
     stamp_release(path, ref)
 
 def ancestor(sha, head):

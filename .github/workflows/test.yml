@@ -42,11 +42,13 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: browser-screenshots
+          name: browser-screenshots-${{ github.run_attempt }}
           path: test-results/
           if-no-files-found: ignore
   publish:
     needs: tests
+    env:
+      PAGES_ARTIFACT_NAME: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
     if: success() && github.repository == 'HRAshton/ditoo-mic-web' && github.ref_type == 'branch' && github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     permissions:
@@ -79,7 +81,10 @@ jobs:
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
+          name: ${{ env.PAGES_ARTIFACT_NAME }}
           path: _site
       - name: Deploy tested previews and production
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: ${{ env.PAGES_ARTIFACT_NAME }}
