@@ -4,6 +4,9 @@ from pathlib import Path
 import unittest
 import tempfile
 import json
+import io
+import tarfile
+import subprocess
 from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location(
@@ -70,6 +73,81 @@ class TestedPages(unittest.TestCase):
             self.assertEqual((root / "_build" / A / "src" / "app.mjs").read_text(), 'import "./other.mjs";')
             self.assertTrue((root / "_build" / A / "src" / "other.mjs").exists())
             self.assertFalse((root / "src").exists())
+
+
+    def test_cross_branch_publication_includes_vendor_from_selected_revision(self):
+        # Real archive extraction, vendor preparation, and release stamping.
+        # The publishing checkout (main) has no video manifest of its own.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            src = root / "site"
+            archive = io.BytesIO()
+            files = {
+                "web/index.html": '<head><meta name="ditoo-build" content="development"><link href="./style.css"></head><script type="module">const entry = "./src/app.mjs";</script>',
+                "web/style.css": "body {}",
+                "web/src/app.mjs": "export {};",
+                "web/src/video-vendor.json": '{"package":"@project516/yt-dlp-wasm","version":"0.9.5"}',
+            }
+            with tarfile.open(fileobj=archive, mode="w") as tf:
+                for name, content in files.items():
+                    data = content.encode()
+                    info = tarfile.TarInfo(name)
+                    info.size = len(data)
+                    tf.addfile(info, io.BytesIO(data))
+            package = root / "fixture.tgz"
+            with tarfile.open(package, "w:gz") as tf:
+                for name, content in {
+                    "package/src/browser.mjs": "export {};",
+                    "package/src/worker.mjs": "export {};",
+                    "package/dist/snapshot.bin": "fixture runtime",
+                    "package/package.json": "{}",
+                    "package/LICENSE.upstream": "fixture license",
+                }.items():
+                    data = content.encode()
+                    info = tarfile.TarInfo(name)
+                    info.size = len(data)
+                    tf.addfile(info, io.BytesIO(data))
+            spec = importlib.util.spec_from_file_location(
+                "vendor", Path(pages.__file__).with_name("prepare-video-vendor.py"))
+            vendor = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(vendor)
+            actual_run = subprocess.run
+            def build(command, **kwargs):
+                if command[0] == "python3":
+                    self.assertEqual(Path(command[1]), Path(vendor.__file__))
+                    def pack(args, cwd):
+                        self.assertEqual(args, ["npm", "pack", "--ignore-scripts", "--json",
+                                                "@project516/yt-dlp-wasm@0.9.5"])
+                        target = Path(cwd) / "fixture.tgz"
+                        target.write_bytes(package.read_bytes())
+                        return b'[{"filename":"fixture.tgz"}]'
+                    with patch.object(vendor.subprocess, "check_output", side_effect=pack):
+                        vendor.prepare(Path(command[2]))
+                    return subprocess.CompletedProcess(command, 0)
+                return actual_run(command, **kwargs)
+            with patch.object(pages, "git", return_value=archive.getvalue()) as git, \
+                 patch.object(pages.subprocess, "run", side_effect=build):
+                pages.copy_site(B, src)
+            git.assert_called_once_with("archive", B, "web")
+            dest = src / "_build" / B / "src" / "vendor" / "yt-dlp-wasm"
+            self.assertTrue((dest / "src/worker.mjs").is_file())
+            self.assertEqual((dest / "dist/snapshot.bin").read_text(), "fixture runtime")
+            self.assertEqual(json.loads((dest / "runtime.json").read_text()), {"snapshotURL":"./dist/snapshot.bin"})
+            self.assertEqual((dest / "LICENSE.upstream").read_text(), "fixture license")
+            self.assertIn("js-v0.9.5", (dest / "THIRD-PARTY.txt").read_text())
+
+    def test_vendor_manifest_rejects_unapproved_package_without_network(self):
+        spec = importlib.util.spec_from_file_location(
+            "vendor", Path(pages.__file__).with_name("prepare-video-vendor.py"))
+        vendor = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(vendor)
+        with tempfile.TemporaryDirectory() as directory:
+            src = Path(directory)
+            (src / "video-vendor.json").write_text('{"package":"other","version":"0.9.5"}')
+            with patch.object(vendor.subprocess, "check_output") as pack:
+                with self.assertRaisesRegex(ValueError, "Unexpected experimental video dependency"):
+                    vendor.prepare(src)
+                pack.assert_not_called()
 
 if __name__ == "__main__":
     unittest.main()
