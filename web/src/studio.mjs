@@ -21,18 +21,34 @@ export function paintCanvas(canvas,frame){const ctx=canvas.getContext("2d");cons
 function fromBitmap(bitmap,duration=100){const c=document.createElement("canvas");c.width=c.height=16;const ctx=c.getContext("2d",{willReadFrequently:true});ctx.imageSmoothingEnabled=false;ctx.fillStyle="#000";ctx.fillRect(0,0,16,16);
   const w=bitmap.displayWidth??bitmap.width,h=bitmap.displayHeight??bitmap.height,scale=Math.min(16/w,16/h);const dw=Math.max(1,Math.round(w*scale)),dh=Math.max(1,Math.round(h*scale));ctx.drawImage(bitmap,Math.floor((16-dw)/2),Math.floor((16-dh)/2),dw,dh);
   const rgba=ctx.getImageData(0,0,16,16).data,rgb=new Uint8Array(768);for(let i=0;i<256;i++)rgb.set(rgba.subarray(i*4,i*4+3),i*3);return {rgb,duration};}
-export async function importImage(file){
+export async function importImage(file,{signal,expected}={}){
+  signal?.throwIfAborted();
   if(file.size>20_000_000)throw Error("File exceeds 20 MB");
-  const animated=/gif|webp|apng/i.test(file.type)||/\.(gif|webp|apng)$/i.test(file.name??"");
+  const animated=expected?expected.frames>1:/gif|webp|apng/i.test(file.type)||/\.(gif|webp|apng)$/i.test(file.name??"");
   const mime=file.type||(/\.gif$/i.test(file.name??"")?"image/gif":/\.webp$/i.test(file.name??"")?"image/webp":"image/png");
   if(animated){
     if(!globalThis.ImageDecoder||!await ImageDecoder.isTypeSupported(mime))throw Error("Animated image decoder unavailable; use supported desktop Chromium or import PNG frames");
-    const decoder=new ImageDecoder({data:await file.arrayBuffer(),type:mime});
-    try{await decoder.tracks.ready;const count=decoder.tracks.selectedTrack.frameCount;if(count<1||count>255)throw Error("Editor limit: 255 frames");const frames=[];
-      for(let i=0;i<count;i++){const {image}=await decoder.decode({frameIndex:i});try{frames.push(fromBitmap(image,Math.min(65535,Math.max(1,Math.round((image.duration??100000)/1000)))));}finally{image.close();}}return frames;
-    }finally{decoder.close();}
+    const data=await file.arrayBuffer();signal?.throwIfAborted();
+    const decoder=new ImageDecoder({data,type:mime});
+    const abort=()=>{decoder.close();};signal?.addEventListener("abort",abort,{once:true});
+    try{
+      await decoder.tracks.ready;signal?.throwIfAborted();
+      const count=decoder.tracks.selectedTrack.frameCount;
+      if(count<1||count>255||expected&&count!==expected.frames)throw Error("Unexpected artwork frame count");
+      const frames=[];
+      for(let i=0;i<count;i++){
+        signal?.throwIfAborted();
+        const {image}=await decoder.decode({frameIndex:i});
+        try{
+          signal?.throwIfAborted();
+          if(expected&&(image.codedWidth>expected.width||image.codedHeight>expected.height||image.displayWidth>expected.width||image.displayHeight>expected.height))throw Error("Unexpected artwork dimensions");
+          frames.push(fromBitmap(image,Math.min(65535,Math.max(1,Math.round((image.duration??100000)/1000)))));
+        }finally{image.close();}
+      }
+      return frames;
+    }finally{signal?.removeEventListener("abort",abort);if(!decoder.closed)decoder.close();}
   }
-  const bitmap=await createImageBitmap(file);try{return [fromBitmap(bitmap)];}finally{bitmap.close();}
+  const bitmap=await createImageBitmap(file);try{signal?.throwIfAborted();if(expected&&(bitmap.width>Math.max(expected.width,expected.height)||bitmap.height>Math.max(expected.width,expected.height)))throw Error("Unexpected artwork dimensions");return [fromBitmap(bitmap)];}finally{bitmap.close();}
 }
 export function download(blob,name){const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 export function downloadNative(frames){download(new Blob([encodeAnimation(frames)],{type:"application/octet-stream"}),"animation.bin");}

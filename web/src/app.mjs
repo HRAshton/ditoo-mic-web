@@ -6,6 +6,7 @@ import {show,saveSlot} from "./pixels.mjs";
 import {Studio,paintCanvas,importImage,download,downloadNative} from "./studio.mjs";
 import {searchGallery,browseGallery,galleryURL,PAGE_SIZE} from "./gallery.mjs";
 import {fetchArtwork} from "./gallery-art.mjs";
+import {prunePreviews} from "./gallery-previews.mjs";
 import {starterArt,copyStarter} from "./starter-art.mjs";
 import {verifyDevice,connectionMessage,workspaceAllowed} from "./connection.mjs";
 import {VOICES,WEATHER,rgbHex,hexRGB,clockArgs,lightArgs,alarmArgs,powerArgs,timeParts,formatTime,dayMask,wallNow,parseSlot} from "./controls.mjs";
@@ -272,9 +273,10 @@ function galleryPage(){
   const previous=button("Previous",()=>load(page-1)),next=button("Next",()=>load(page+1));
   const previews=new Set(),reduceMotion=matchMedia("(prefers-reduced-motion: reduce)").matches;
   const previewTimer=setInterval(()=>{
+    prunePreviews(previews);
     if(reduceMotion||document.hidden)return;
     const now=performance.now();
-    for(const p of previews){if(!p.canvas.isConnected){previews.delete(p);continue;}if(p.frames.length>1&&now>=p.at){p.index=(p.index+1)%p.frames.length;paintCanvas(p.canvas,p.frames[p.index]);p.at=now+Math.max(25,p.frames[p.index].duration);}}
+    for(const p of previews){if(p.frames.length>1&&now>=p.at){p.index=(p.index+1)%p.frames.length;paintCanvas(p.canvas,p.frames[p.index]);p.at=now+Math.max(25,p.frames[p.index].duration);}}
   },25);
   previous.disabled=next.disabled=true;
   function animate(canvas,frames){paintCanvas(canvas,frames[0]);previews.add({canvas,frames,index:0,at:performance.now()+frames[0].duration});}
@@ -333,7 +335,7 @@ function galleryPage(){
     request?.abort();const controller=new AbortController();request=controller;
     const id=++requestId;
     message.textContent=q?"Searching…":"Loading community artwork…";
-    previous.disabled=next.disabled=true;results.replaceChildren();
+    previous.disabled=next.disabled=true;results.replaceChildren();prunePreviews(previews);
     try{
       const items=q?await searchGallery(q,page,fetch,controller.signal):await browseGallery(cat,page,fetch,controller.signal);
       if(disposed||id!==requestId)return;

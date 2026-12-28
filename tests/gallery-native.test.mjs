@@ -23,3 +23,22 @@ test("fetch extensionless artwork without account credentials",async()=>{
  });
  assert.deepEqual(frames,[{rgb,duration:100}]);
 });
+
+test("distinct fallback works for unsupported native content and HTTP failure",async()=>{
+ const rgb=new Uint8Array(768).fill(27),asset="https://example.com/native",image="https://example.com/fallback.png";
+ for(const response of [()=>new Response(Uint8Array.of(26)),()=>new Response("",{status:404})]){
+   const urls=[];
+   const frames=await fetchArtwork({asset,image},undefined,async url=>{
+     urls.push(url);return url===asset?response():new Response(fixture(8,[rgb]));
+   });
+   assert.deepEqual(urls,[asset,image]);assert.deepEqual(frames,[{rgb,duration:100}]);
+ }
+});
+test("cancellation does not start fallback and identical URLs are not retried",async()=>{
+ const asset="https://example.com/native",image="https://example.com/image.png",c=new AbortController();
+ let calls=0;
+ await assert.rejects(fetchArtwork({asset,image},c.signal,async()=>{calls++;c.abort();throw Error("cancelled");}),{name:"AbortError"});
+ assert.equal(calls,1);calls=0;
+ await assert.rejects(fetchArtwork({asset,image:asset},undefined,async()=>{calls++;return new Response("",{status:404});}));
+ assert.equal(calls,1);
+});
