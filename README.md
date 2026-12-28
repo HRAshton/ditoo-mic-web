@@ -14,10 +14,10 @@ Open http://localhost:8000. Pair the speaker in system Bluetooth settings and fo
 
 - Bluetooth framing, serialized requests, model validation and write/read synchronization.
 - 109 command definitions; ordinary controls are organized by user task, with raw commands isolated in Developer tools.
-- Device, Create, Sound, Schedules and Tools workspaces, local pixel studio, image/animation import, PNG/project/native export, temporary display and opt-in slot upload.
+- Device, Create, Media, Schedules and Tools workspaces, local pixel studio, image/animation import, PNG/project/native export, temporary display and opt-in slot upload.
 - Built-in starter artwork, automatic community recommendations, category browsing, search and compatible image import, with official gallery links.
 - Local music and direct HTTPS stream playback, redacted diagnostic logs, light/dark theme.
-- Experimental full-video local preview and clip playback in Sound → Video. See [video experiment](docs/VIDEO.md) for setup, dependency licensing, proxy compatibility, and hardware limitations.
+- Experimental full-video local preview and clip playback in Media → Video. See [video experiment](docs/VIDEO.md) for setup, dependency licensing, proxy compatibility, and hardware limitations.
 
 Physical browser connection, firmware-specific operations and gallery CORS are not yet verified. A successful transfer does not establish storage. See the [SDK hardware reports](https://github.com/HRAshton/ditoo-mic-sdk/tree/0e26d0c26ce350ad7c9b3ed2ab08439e12491d0d/reports).
 
