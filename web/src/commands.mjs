@@ -64,7 +64,7 @@ add("mixer-track",0x6a,[int("track"),int("sample"),flag("enabled")]);add("mixer-
 domain="karaoke";
 get("mic-status",0xbd,[0x20,0]);get("karaoke-get",0xbd,[0x1e,0],4);
 add("karaoke-set",0xbd,[flag("streaming"),flag("original"),flag("lower_background"),int("mode",0,8)],(v,model)=>{
-  if(model==="DitooMic5"&&[1,2].includes(v[3]))throw Error("EDM presets unavailable on DitooMic5");return [0x1e,1,...v,...zeros(8)];});
+  if(model==="DitooMic5"&&[1,2].includes(v[3]))throw Error("EDM presets unavailable on DitooMic5");return [0x1e,1,v[1],v[2],v[0],v[3],...zeros(8)];});
 const actions=["status","start","stop","play","stop-playback"];
 add("record",0xbd,[choice("action",...actions)],([v])=>[0x1d,enumIndex(v,actions)],v=>v[0]==="status");
 domain="alarms";
@@ -132,7 +132,7 @@ export function decode(name,b){
   if(name==="display-status")return {mode:b[0],brightness:b[6]};
   if(name==="display-settings")return {mode:b[0],brightness:b[6],lighting:{red:b[3],green:b[4],blue:b[5],brightness:b[6],effect:b[7],enabled:b[8]},clock:{variant:b[11],red:b[12],green:b[13],blue:b[14],face:b[15],flag:b[16],humidity:b[17],weather:b[18],number:b[19]}};
   if(name==="volume-get")return {volume:b[0]};
-  if(name==="karaoke-get")return {streaming:b[0],original:b[1],lower_background:b[2],mode:b[3]};
+  if(name==="karaoke-get")return {streaming:b[2],original:b[0],lower_background:b[1],mode:b[3]};
   if(name==="mic-status")return {code:b[0],warning:b[0]===0};
   if(name==="record")return {code:b[0],state:({1:"recording",2:"playing",3:"idle"})[b[0]]??"unknown"};
   if(name==="slot-current")return {slot:b[0]};

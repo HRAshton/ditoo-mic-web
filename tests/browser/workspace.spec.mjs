@@ -161,3 +161,33 @@ test("new release is detected in an open tab and reloaded on user request",async
   await expect(page.getByRole("heading",{name:"Connect your Ditoo"})).toBeVisible();
   expect(await page.evaluate(()=>JSON.parse(localStorage.getItem("ditoo-draft")).frames[0].rgb.slice(0,3))).toEqual([223,82,61]);
 });
+
+test("slot overwrite requires an explicit valid number and identifies the exact slot",async({page})=>{
+  await mockSerial(page);await connect(page);
+  await page.locator("#nav").getByRole("link",{name:"Create"}).click();
+  const slot=page.getByLabel("Stored channel");let dialogs=[];
+  page.on("dialog",async d=>{dialogs.push(d.message());await d.dismiss();});
+  await slot.fill("");
+  await page.getByRole("button",{name:"Save to slot",exact:true}).click();
+  await expect(page.locator("#notice")).toContainText("Choose a slot number");
+  expect(dialogs).toEqual([]);
+  await slot.fill("42");
+  await page.getByRole("button",{name:"Save to slot",exact:true}).click();
+  await expect.poll(()=>dialogs).toEqual(["Overwrite all artwork in device slot 42?"]);
+  expect(await page.evaluate(()=>window.serialTest.writes.filter(x=>x.op===0x8c))).toEqual([]);
+});
+test("karaoke switches reflect wire order and verify all readback flags",async({page})=>{
+  await mockSerial(page);await page.goto("/#karaoke");
+  await page.getByRole("button",{name:"Choose speaker",exact:true}).click();
+  await page.getByRole("button",{name:"Load karaoke settings"}).click();
+  await expect(page.getByLabel("Original sound")).not.toBeChecked();
+  await expect(page.getByLabel("Reduce background music")).toBeChecked();
+  await expect(page.getByLabel("Streaming mode")).not.toBeChecked();
+  await page.getByLabel("Original sound").check();
+  await page.getByLabel("Reduce background music").uncheck();
+  await page.getByRole("button",{name:"Apply voice settings"}).click();
+  await expect.poll(()=>page.evaluate(()=>window.serialTest.writes.find(x=>x.op===0xbd&&x.payload[0]===0x1e&&x.payload[1]===1)?.payload.slice(0,6))).toEqual([0x1e,1,1,0,0,6]);
+  await expect(page.locator("#notice")).toContainText("Speaker reported different voice settings");
+  await expect(page.getByLabel("Original sound")).not.toBeChecked();
+  await expect(page.getByLabel("Reduce background music")).toBeChecked();
+});

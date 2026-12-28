@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {validateProbe,verifyDevice,workspaceAllowed,connectionMessage} from "../web/src/connection.mjs";
-import {clockArgs,lightArgs,alarmArgs,powerArgs,dayMask,timeParts,VOICES} from "../web/src/controls.mjs";
+import {clockArgs,lightArgs,alarmArgs,powerArgs,dayMask,timeParts,VOICES,parseSlot} from "../web/src/controls.mjs";
 import {build} from "../web/src/commands.mjs";
 test("workspace requires a verified healthy session",()=>{
  const session={failed:false,transport:{}};
@@ -50,4 +50,9 @@ test("named presets retain the device wire IDs",()=>{
  assert.deepEqual(build("sleep-timer",[15,20,1,0,25,1,2,3,20]).payload.slice(0,2),[15,20]);
  assert.deepEqual(withCurrent(CLOCKS,42)[0],[42,"Current device setting"]);
  assert.strictEqual(withCurrent(GAMES,1),GAMES);
+});
+
+test("slot validation never converts empty or invalid input to a destructive target",()=>{
+  for(const v of [""," ","-1","255","1.5","NaN","Infinity","1e2",null,undefined])assert.throws(()=>parseSlot(v));
+  assert.equal(parseSlot("0"),0);assert.equal(parseSlot("254"),254);
 });

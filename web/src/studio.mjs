@@ -11,7 +11,7 @@ export class Studio {
   paint(i,color){this.current.rgb.set(color,i*3);}
   fill(i,color){const a=this.current.rgb,target=Array.from(a.slice(i*3,i*3+3));if(target.every((x,k)=>x===color[k]))return;
     const queue=[i],seen=new Set();while(queue.length){const n=queue.pop();if(seen.has(n)||!target.every((x,k)=>a[n*3+k]===x))continue;seen.add(n);this.paint(n,color);if(n%16)queue.push(n-1);if(n%16<15)queue.push(n+1);if(n>=16)queue.push(n-16);if(n<240)queue.push(n+16);}}
-  add(){if(this.frames.length>=255)throw Error("Editor limit: 255 frames");this.checkpoint();this.frames.splice(++this.index,0,copy(this.current??this.frames[this.index-1]));}
+  add(){if(this.frames.length>=255)throw Error("Editor limit: 255 frames");this.checkpoint();const duplicate=copy(this.current);this.index++;this.frames.splice(this.index,0,duplicate);}
   remove(){if(this.frames.length===1)return;this.checkpoint();this.frames.splice(this.index,1);this.index=Math.min(this.index,this.frames.length-1);}
   clear(){this.checkpoint();this.current.rgb.fill(0);}
   toJSON(){return {version:1,frames:this.frames.map(f=>({rgb:Array.from(f.rgb),duration:f.duration}))};}
