@@ -34,13 +34,21 @@ export async function downloadVideo({url,proxy,signal,onStatus=()=>{},onProgress
   const videoURL=youtubeURL(url),corsProxy=proxyURL(proxy??"");
   signal?.throwIfAborted();
   // A same-origin package directory is required by the library's module worker.
-  const create=createEngine??(await import("./vendor/yt-dlp-wasm/src/browser.mjs")).createYtDlp;
+  let create=createEngine,runtime={};
+  if(!create){
+    const base=new URL("./vendor/yt-dlp-wasm/",import.meta.url);
+    const response=await fetch(new URL("runtime.json",base),{signal});
+    if(!response.ok)throw Error("Video engine assets unavailable; republish this experimental branch");
+    const assets=await response.json();
+    for(const name of ["snapshotURL","wheelURL"]){if(assets[name])runtime[name]=new URL(assets[name],base).href;}
+    create=(await import("./vendor/yt-dlp-wasm/src/browser.mjs")).createYtDlp;
+  }
   signal?.throwIfAborted();onStatus("Starting video engine…");
   let engine,oversize=false;
   const abort=()=>engine?.terminate();
   signal?.addEventListener("abort",abort,{once:true});
   try{
-    engine=await create({corsProxy,storage:"memory"});
+    engine=await create({corsProxy,storage:"memory",...runtime});
     signal?.throwIfAborted();
     onStatus("Reading video information…");
     const info=await engine.extractInfo(videoURL,{noplaylist:true,format:DOWNLOAD_FORMAT});
