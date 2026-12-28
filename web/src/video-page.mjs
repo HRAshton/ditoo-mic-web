@@ -1,0 +1,105 @@
+import {downloadVideo,clipRange,formatTime,MAX_VIDEO_BYTES} from "./video-source.mjs";
+import {prepareVideoDisplay,streamClip} from "./video-display.mjs";
+export function videoPage({main,el,button,field,row,section,desc,intro,tabs,safely,live,allowed,isBusy,note}){
+  intro("Video clips");tabs("video");
+  const url=el("input",{type:"url",placeholder:"https://www.youtube.com/watch?v=…","aria-label":"YouTube video URL"});
+  const proxy=el("input",{type:"url",placeholder:"https://your-proxy.example/","aria-label":"Trusted CORS proxy"});
+  const consent=el("input",{type:"checkbox"}),local=el("input",{type:"file",accept:"video/mp4,video/webm,video/*"});
+  const message=el("p",{role:"status","aria-live":"polite"},"Choose a video to load into this browser.");
+  const video=el("video",{controls:"",playsinline:"",preload:"metadata",class:"video-preview"});
+  const canvas=el("canvas",{width:16,height:16,class:"video-matrix","aria-label":"Matrix preview"});
+  const title=el("h2",{},"Preview");
+  const start=el("input",{type:"number",min:0,step:"0.01",value:0}),end=el("input",{type:"number",min:0,step:"0.01",value:0});
+  const length=el("span",{class:"muted"},"No video loaded");
+  let disposed=false,loading=false,ready=false,source=null,playback=null,objectURL=null,generation=0,activeRange=null;
+  const load=button("Fetch full video",safely(fetchFull),true),cancel=button("Cancel download",()=>source?.abort());
+  const play=button("Play clip on Ditoo",safely(()=>playRange(true)),true),preview=button("Preview clip",safely(()=>playRange(false))),stop=button("Stop",stopClip);
+  const markStart=button("Set start here",()=>{start.value=video.currentTime.toFixed(2);rangeChanged();});
+  const markEnd=button("Set end here",()=>{end.value=video.currentTime.toFixed(2);rangeChanged();});
+  function update(){
+    if(disposed)return;
+    load.disabled=loading||Boolean(playback)||!consent.checked;
+    cancel.disabled=!loading;local.disabled=loading||Boolean(playback);
+    proxy.disabled=loading;url.disabled=loading;consent.disabled=loading;
+    for(const x of [start,end,markStart,markEnd])x.disabled=!ready||Boolean(playback);
+    let valid=false;try{clipRange(start.value,end.value,video.duration);valid=ready;}catch{}
+    preview.disabled=!valid||Boolean(playback);play.disabled=!valid||Boolean(playback)||!allowed()||isBusy();
+    stop.disabled=!playback;
+  }
+  consent.onchange=update;
+  function rangeChanged(){
+    try{const r=clipRange(start.value,end.value,video.duration);length.textContent=formatTime(r.start)+" – "+formatTime(r.end)+" · "+(r.end-r.start).toFixed(2)+" s";}
+    catch{length.textContent="Choose an end time after the start.";}
+    update();
+  }
+  start.oninput=end.oninput=rangeChanged;
+  function clearVideo(){
+    ready=false;video.pause();video.removeAttribute("src");video.load();
+    if(objectURL)URL.revokeObjectURL(objectURL);objectURL=null;activeRange=null;update();
+  }
+  function useBlob(blob,name){
+    clearVideo();objectURL=URL.createObjectURL(blob);title.textContent=name;video.src=objectURL;video.load();
+    message.textContent="Video loaded locally. Choose a clip.";
+  }
+  video.onloadedmetadata=()=>{
+    if(disposed||!Number.isFinite(video.duration)||video.duration<=0)return;
+    ready=true;start.max=end.max=String(video.duration);start.value="0";end.value=String(Math.min(video.duration,10));rangeChanged();
+  };
+  video.onerror=()=>{if(disposed||!objectURL)return;ready=false;message.textContent="This video could not be decoded by the browser.";update();};
+  async function fetchFull(){
+    if(loading||playback||!consent.checked)return;
+    const id=++generation;source=new AbortController();loading=true;clearVideo();update();
+    try{
+      const result=await downloadVideo({url:url.value,proxy:proxy.value,signal:source.signal,
+        onStatus:s=>{if(!disposed&&id===generation)message.textContent=s;},
+        onProgress:(n,total)=>{if(!disposed&&id===generation)message.textContent="Downloading "+(n/1048576).toFixed(1)+" MB"+(total?" / "+(total/1048576).toFixed(1)+" MB":"");}});
+      if(!disposed&&id===generation&&!source.signal.aborted)useBlob(result.blob,result.title);
+    }catch(e){if(!disposed&&id===generation)message.textContent=source.signal.aborted?"Download cancelled.":e.message;}
+    finally{if(id===generation){loading=false;source=null;update();}}
+  }
+  local.onchange=()=>{const file=local.files?.[0];if(!file||loading||playback)return;if(file.size>MAX_VIDEO_BYTES){message.textContent="Choose a video under 40 MB for this experiment.";return;}useBlob(file,file.name);};
+  function stopClip(){playback?.abort();video.pause();}
+  // The media clock controls clipping even when the native video controls
+  // are used. The serial loop never queues historical frames.
+  video.ontimeupdate=()=>{if(activeRange&&video.currentTime>=activeRange.end)stopClip();};
+  video.onended=stopClip;
+  async function seek(time,signal){
+    if(Math.abs(video.currentTime-time)<0.005&&!video.seeking)return;
+    await new Promise((resolve,reject)=>{
+      const cleanup=()=>{clearTimeout(timer);video.removeEventListener("seeked",done);video.removeEventListener("error",fail);signal.removeEventListener("abort",abort);};
+      const done=()=>{cleanup();resolve();},fail=()=>{cleanup();reject(Error("Could not seek video"));},abort=()=>{cleanup();reject(signal.reason);};
+      const timer=setTimeout(fail,5000);video.addEventListener("seeked",done,{once:true});video.addEventListener("error",fail,{once:true});signal.addEventListener("abort",abort,{once:true});
+      if(signal.aborted){abort();return;}video.currentTime=time;
+    });
+  }
+  async function playRange(onDevice){
+    if(!ready||playback||onDevice&&(!allowed()||isBusy()))return;
+    const range=clipRange(start.value,end.value,video.duration),controller=new AbortController(),signal=controller.signal;
+    playback=controller;activeRange=range;video.pause();update();
+    const guard=setInterval(()=>{if(video.currentTime>=range.end||video.ended||onDevice&&!allowed())stopClip();},30);
+    try{
+      await seek(range.start,signal);
+      async function playMedia(session){
+        if(session)await prepareVideoDisplay(session,signal);
+        if(signal.aborted)return;
+        await video.play();
+        if(signal.aborted){video.pause();return;}
+        if(session)await streamClip({session,video,canvas,end:range.end,signal});
+        else await new Promise(resolve=>{
+          const finish=()=>{video.removeEventListener("pause",finish);signal.removeEventListener("abort",finish);resolve();};
+          if(signal.aborted||video.paused){finish();return;}
+          video.addEventListener("pause",finish,{once:true});signal.addEventListener("abort",finish,{once:true});
+        });
+      }
+      if(onDevice)await live("video clip",playMedia);else await playMedia(null);
+      if(!disposed)message.textContent="Clip stopped. The full video is still available locally.";
+    }catch(e){if(!signal.aborted&&!disposed)message.textContent=e.message;}
+    finally{clearInterval(guard);video.pause();playback=null;activeRange=null;update();}
+  }
+  const proxyDetails=el("details",{},el("summary",{},"Experimental downloader settings"),field("Trusted CORS proxy",proxy),desc("Use your working yt-dlp-wasm-compatible proxy if direct requests fail. Requests go through the configured proxy. No account cookies are sent."));
+  main.append(section("Load video",field("YouTube link",url),field("I have permission to download and process this video",consent),row(load,cancel),proxyDetails,field("Or open a local video",local),message),
+    section("Local preview",title,el("div",{class:"video-layout"},video,el("div",{class:"matrix-preview"},canvas,desc("16 × 16 · experimental 5 fps"))),
+      el("div",{class:"fields"},field("Start (seconds)",start),field("End (seconds)",end)),row(markStart,markEnd),length,row(preview,play,stop),desc("Select DitooMic-Audio as the computer’s sound output. Video frames use the serial connection. Playback uses the selected range of the complete local video; no persistent device slot is written.")));
+  update();
+  return ()=>{disposed=true;generation++;source?.abort();stopClip();video.removeAttribute("src");video.load();if(objectURL)URL.revokeObjectURL(objectURL);};
+}

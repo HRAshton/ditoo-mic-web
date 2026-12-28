@@ -17,6 +17,7 @@ Open http://localhost:8000. Pair the speaker in system Bluetooth settings and fo
 - Device, Create, Sound, Schedules and Tools workspaces, local pixel studio, image/animation import, PNG/project/native export, temporary display and opt-in slot upload.
 - Built-in starter artwork, automatic community recommendations, category browsing, search and compatible image import, with official gallery links.
 - Local music and direct HTTPS stream playback, redacted diagnostic logs, light/dark theme.
+- Experimental full-video local preview and clip playback in Sound → Video. See [video experiment](docs/VIDEO.md) for setup, dependency licensing, proxy compatibility, and hardware limitations.
 
 Physical browser connection, firmware-specific operations and gallery CORS are not yet verified. A successful transfer does not establish storage. See the [SDK hardware reports](https://github.com/HRAshton/ditoo-mic-sdk/tree/0e26d0c26ce350ad7c9b3ed2ab08439e12491d0d/reports).
 
@@ -30,7 +31,7 @@ Each push runs protocol, unit and browser tests before publication. The combined
 
 ## Development
 
-Node.js 22 for tests. No runtime dependencies or bundler in this initial version; browser modules are separated by responsibility.
+Node.js 22 for tests. No bundler; the opt-in video experiment uses a lazily loaded pinned yt-dlp-wasm distribution. Browser modules are separated by responsibility.
 
 ```sh
 node --test tests/*.test.mjs
