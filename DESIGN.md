@@ -10,7 +10,8 @@ Ditoo Studio is a device controller, not a protocol explorer.
 - Use direct language (brightness, clock, alarms, voice effect). Use named choices, time inputs, color pickers, toggles, and sliders for known meanings. Avoid raw commands in product screens.
 - Full-record editing must first load settings and preserve fields that the user does not change. Show readback when available. Never silently assume unknown enum meanings.
 - Keep unverified settings and raw packets in Developer tools, which is reached from Settings. Use explicit confirmation for raw writes, recording, and destructive transfers.
-- Do not fabricate clock thumbnails, game names, effect names, support, or successful readback.
+- Use established preset-to-ID mappings from the model-specific device profile. Descriptive clock labels refer to actual visual designs; they are not vendor titles. Do not invent unsupported presets or claim successful readback. Unknown current enum values remain selected as 'Current device setting' rather than being silently reset.
+- Numbered storage slots and numbered schedule records are valid user-facing positions, unlike protocol opcodes and unknown firmware enum values.
 
 ## Visual system
 System typeface, restrained green accent, warm neutral surfaces, compact headings, thin dividers and small radii. Prefer rows and sections to repeated cards. Reserve strong emphasis for the next primary action. No decorative gradients, oversized marketing headers, badges or generic feature-card grids. Pixel editing is a workspace, not a dashboard. Support keyboard navigation, visible focus, mobile layout, light/dark theme and reduced motion.

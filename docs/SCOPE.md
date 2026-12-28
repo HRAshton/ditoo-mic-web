@@ -4,7 +4,7 @@ Goal: DitooMic and DitooMic5 device control plus the original application's loca
 
 | Area | Initial implementation | Remaining work |
 | --- | --- | --- |
-| Device control | 109 command definitions; semantic controls and separate raw console | Hardware test, typed controls and field semantics |
+| Device control | 109 command definitions; semantic controls and separate raw console | Hardware test and remaining field semantics; named game, clock and sleep presets are available |
 | Connection | Mandatory connection setup, SPP chooser, serial fallback, validated status probe, disconnect | Broader browser/device coverage and cross-tab ownership |
 | Creator | Pixel tools, timeline, import, preview, export and send | GIF export, video conversion, decoder fallback, project library |
 | Saved animation | Explicit overwrite and bounded transfer/resends | Larger slot tests and storage capacity |
