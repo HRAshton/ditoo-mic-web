@@ -1,4 +1,5 @@
 import {hex} from "./protocol.mjs";
+import {videoPage} from "./video-page.mjs";
 import {monitorRelease,releaseURL} from "./update.mjs";
 import {WebSerialTransport} from "./serial.mjs";
 import {commands,build,decode} from "./commands.mjs";
@@ -92,8 +93,8 @@ async function run(name,values=[]){
 }
 function liveButton(text,fn,primary=false){const b=button(text,safely(fn),primary);b.dataset.live="";return b;}
 function intro(title,description){main.append(el("div",{class:"intro"},el("h1",{},title),description?desc(description):null));}
-const groups={dashboard:["dashboard","display","lighting"],studio:["studio","gallery"],audio:["audio","karaoke"],alarms:["alarms","sleep","power","planner","celebrations"],tools:["tools","games","weather","notifications"],settings:["settings","diagnostics"]};
-const labels={dashboard:"Overview",display:"Clock",lighting:"Lighting",studio:"Editor",gallery:"Gallery",audio:"Music",karaoke:"Karaoke",alarms:"Alarms",sleep:"Sleep",power:"Power",planner:"Planner",celebrations:"Dates",tools:"Timers & scores",games:"Games",weather:"Weather",notifications:"Messages",settings:"Preferences",diagnostics:"Developer"};
+const groups={dashboard:["dashboard","display","lighting"],studio:["studio","gallery"],audio:["audio","karaoke","video"],alarms:["alarms","sleep","power","planner","celebrations"],tools:["tools","games","weather","notifications"],settings:["settings","diagnostics"]};
+const labels={dashboard:"Overview",display:"Clock",lighting:"Lighting",studio:"Editor",gallery:"Gallery",audio:"Music",karaoke:"Karaoke",video:"Video",alarms:"Alarms",sleep:"Sleep",power:"Power",planner:"Planner",celebrations:"Dates",tools:"Timers & scores",games:"Games",weather:"Weather",notifications:"Messages",settings:"Preferences",diagnostics:"Developer"};
 function tabs(route){const g=Object.values(groups).find(v=>v.includes(route));if(g)main.append(el("div",{class:"tabs","aria-label":"Section navigation"},...g.map(r=>el("a",{href:"#"+r,"aria-current":r===route?"page":"false"},labels[r]))));}
 function setting(label,...c){return el("div",{class:"setting"},el("div",{class:"setting-label"},label),row(...c));}
 function number(value,min,max){return el("input",{type:"number",value,min,max,step:1});}
@@ -369,7 +370,7 @@ function audioExtra(){
   viewCleanup=()=>{audio.pause();if(objectURL)URL.revokeObjectURL(objectURL);};
 }
 
-const pages={dashboard,display:clockPage,lighting:lightingPage,studio:studioPage,gallery:galleryPage,audio:audioPage,karaoke:karaokePage,alarms:()=>alarmPage(),power:()=>alarmPage(true),sleep:sleepPage,planner:plannerPage,celebrations:celebrationPage,tools:toolsPage,games:gamesPage,weather:weatherPage,notifications:messagesPage,settings:settingsPage,diagnostics:developerPage};
+const pages={dashboard,display:clockPage,lighting:lightingPage,studio:studioPage,gallery:galleryPage,audio:audioPage,karaoke:karaokePage,video:()=>{viewCleanup=videoPage({main,el,button,field,row,section,desc,intro,tabs,safely,live,allowed,isBusy:()=>busy,note});},alarms:()=>alarmPage(),power:()=>alarmPage(true),sleep:sleepPage,planner:plannerPage,celebrations:celebrationPage,tools:toolsPage,games:gamesPage,weather:weatherPage,notifications:messagesPage,settings:settingsPage,diagnostics:developerPage};
 function render(){
   viewCleanup();viewCleanup=()=>{};main.replaceChildren();
   if(!allowed()){state();return;}

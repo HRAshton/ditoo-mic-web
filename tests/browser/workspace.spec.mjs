@@ -231,3 +231,35 @@ test("gallery falls back to a bounded PNG and rejects oversized automatic previe
   await expect(good).toBeEnabled();await expect(bad).toContainText("Preview unavailable");await expect(bad).toBeDisabled();
   expect(await good.locator("canvas").evaluate(c=>Array.from(c.getContext("2d").getImageData(0,0,1,1).data))).toEqual([255,0,0,255]);
 });
+
+test("video tab keeps local full-file preview and plays only the selected clip",async({page})=>{
+  await mockSerial(page);
+  // Create a tiny local WebM fixture in Chromium, independent of YouTube.
+  await page.goto("/");
+  const data=await page.evaluate(async()=>{
+    const c=document.createElement("canvas");c.width=c.height=32;
+    const ctx=c.getContext("2d"),stream=c.captureStream(10),rec=new MediaRecorder(stream,{mimeType:"video/webm"}),chunks=[];
+    rec.ondataavailable=e=>chunks.push(e.data);
+    const done=new Promise(r=>rec.onstop=r);rec.start();
+    const t=setInterval(()=>{ctx.fillStyle="#f00";ctx.fillRect(0,0,32,32);},100);
+    await new Promise(r=>setTimeout(r,1200));rec.stop();await done;clearInterval(t);stream.getTracks().forEach(x=>x.stop());
+    return Array.from(new Uint8Array(await new Blob(chunks,{type:"video/webm"}).arrayBuffer()));
+  });
+  await page.getByRole("button",{name:"Choose speaker",exact:true}).click();
+  await page.locator("#nav").getByRole("link",{name:"Sound"}).click();
+  await page.getByRole("link",{name:"Video",exact:true}).click();
+  await expect(page.getByRole("heading",{name:"Video clips"})).toBeVisible();
+  await expect(page.getByRole("button",{name:"Fetch full video"})).toBeDisabled();
+  await page.getByLabel("I have permission to download and process this video").check();
+  await expect(page.getByRole("button",{name:"Fetch full video"})).toBeEnabled();
+  // Mock a finite duration for MediaRecorder WebM (which can omit duration metadata).
+  await page.locator("video").evaluate(v=>{Object.defineProperty(v,"duration",{get:()=>1.2});});
+  await page.getByLabel("Or open a local video").setInputFiles({name:"sample.webm",mimeType:"video/webm",buffer:Buffer.from(data)});
+  await expect(page.getByRole("button",{name:"Preview clip",exact:true})).toBeEnabled();
+  await page.getByLabel("End (seconds)").fill("0.5");
+  await page.getByRole("button",{name:"Play clip on Ditoo"}).click();
+  await expect.poll(()=>page.evaluate(()=>window.serialTest.writes.some(x=>x.op===0x44)),{timeout:10000}).toBe(true);
+  await expect(page.getByRole("button",{name:"Stop",exact:true})).toBeDisabled({timeout:10000});
+  expect(await page.evaluate(()=>window.serialTest.writes.some(x=>x.op===0x8c))).toBe(false);
+  await expect(page.locator("video")).toHaveJSProperty("paused",true);
+});
