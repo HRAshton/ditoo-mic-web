@@ -37,8 +37,8 @@ function setupView(){
   const compatible=WebSerialTransport.supported();
   const select=el("select",{id:"device-model","aria-label":"Speaker model"},el("option",{value:"DitooMic"},"DitooMic"),el("option",{value:"DitooMic5"},"DitooMic 5"));
   select.value=selectedModel;select.onchange=()=>{selectedModel=select.value;writePref("ditoo-model",selectedModel);};
-  const connect=button("Choose speaker",()=>connectDevice(false),true);connect.disabled=!compatible||connecting;
-  const manual=button("Choose a serial port instead",()=>connectDevice(true));manual.disabled=!compatible||connecting;
+  const connect=button("Choose speaker",()=>connectDevice(false),true);connect.disabled=!compatible||connecting||busy;
+  const manual=button("Choose a serial port instead",()=>connectDevice(true));manual.disabled=!compatible||connecting||busy;
   select.disabled=connecting;
   setup.replaceChildren(deviceArt(),el("div",{class:"stack"},el("h1",{id:"setup-title",tabindex:"-1"},"Connect your Ditoo"),desc("Choose your speaker to open its controls.")),
     el("ol",{class:"steps"},el("li",{},"Switch on your speaker and pair it in your computer’s Bluetooth settings."),el("li",{},"Close the Divoom app or any other device controller."),el("li",{},"Choose the speaker below. Select DitooMic-Audio or its outgoing serial port in the browser dialog.")),
@@ -48,7 +48,7 @@ function setupView(){
     desc("The selected port is checked before the controls open. The model must be selected manually; the protocol does not provide a reliable model identifier."));
 }
 async function connectDevice(manual){
-  if(connecting||session)return;
+  if(connecting||busy||session)return;
   connecting=true;setupError="";setupView();state();
   try{
     const transport=await WebSerialTransport.connect(false,manual);
@@ -60,7 +60,7 @@ async function connectDevice(manual){
   finally{connecting=false;setupView();render();if(allowed())main.focus();else $("setup-title")?.focus();}
 }
 async function loseConnection(message=""){
-  const old=session;session=null;verified=false;display=null;setupError=message;setupView();render();await old?.close();$("setup-title")?.focus();
+  const old=session;session=null;verified=false;display=null;connecting=true;setupError=message;setupView();render();try{await old?.close();}finally{connecting=false;setupView();state();$("setup-title")?.focus();}
 }
 $("disconnect").onclick=()=>loseConnection();
 navigator.serial?.addEventListener("disconnect",e=>{if(session?.transport.port===e.target||session?.transport.port===e.port)loseConnection("The speaker disconnected. Connect again to continue.");});
@@ -70,7 +70,7 @@ async function live(name,fn){
   const active=session;busy=true;state();
   try{const result=await fn(active);if(session!==active)throw Error("Connection closed");log(name,"completed");return result;}
   catch(e){log(name,"failed");if(session===active&&(active.failed||active.transport.error))await loseConnection("The speaker did not respond. Connect again to continue.");throw e;}
-  finally{busy=false;state();}
+  finally{busy=false;if(!allowed())setupView();state();}
 }
 const safely=fn=>async(...a)=>{try{await fn(...a);}catch(e){note(e.message);}};
 async function run(name,values=[]){
