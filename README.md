@@ -26,7 +26,7 @@ GitHub Pages hosts one combined static artifact:
 - Preview: https://hrashton.github.io/ditoo-mic-web/feat-web-app/
 - Production after merge: https://hrashton.github.io/ditoo-mic-web/ and /ditoo-mic-web/main/
 
-Every push reconstructs previews from current repository branches containing a web application. Branch names are lowercased and non-alphanumeric runs become hyphens. Colliding paths fail rather than overwrite another branch. Pages must use GitHub Actions as its source, with the github-pages environment permitting trusted preview branches. See [deployment](docs/DEPLOYMENT.md).
+Each push runs protocol, unit and browser tests before publication. The combined site uses only tested commits; a failed branch update retains its latest eligible tested ancestor. Branch names are lowercased and non-alphanumeric runs become hyphens. Colliding paths fail rather than overwrite another branch. Pages must use GitHub Actions as its source, with the github-pages environment permitting trusted preview branches. See [deployment](docs/DEPLOYMENT.md).
 
 ## Development
 
@@ -36,7 +36,7 @@ Node.js 22 for tests. No runtime dependencies or bundler in this initial version
 node --test tests/*.test.mjs
 ```
 
-PR CI compares the complete command registry against the pinned Python SDK. Hardware and third-party service tests are manual acceptance gates.
+CI tests every push (including main after merge) and compares the complete command registry against the pinned Python SDK. Fork PRs are tested without deployment; same-repository PRs use their push CI. Hardware and third-party service tests are manual acceptance gates.
 
 See [design principles](DESIGN.md), [scope and verification](docs/SCOPE.md), [deployment](docs/DEPLOYMENT.md) and [gallery](docs/GALLERY.md).
 
