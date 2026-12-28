@@ -1,0 +1,43 @@
+# Ditoo Studio
+
+Browser-based controller and pixel editor for Divoom DitooMic and DitooMic5. Connect a paired speaker using Web Serial in desktop Chrome or Edge. No local helper is required if the browser can open its RFCOMM port.
+
+## Run locally
+
+```sh
+python3 -m http.server 8000 --directory web
+```
+
+Open http://localhost:8000. The editor and packet previews work without a device.
+
+## Initial features
+
+- Bluetooth framing, serialized requests, model validation and write/read synchronization.
+- 109 single-frame command definitions with argument forms and offline previews.
+- Dashboard, device controls by domain, local pixel studio, image/animation import, PNG/project/native export, temporary display and opt-in slot upload.
+- Optional public gallery search and compatible image import, with official gallery link and manual import fallback.
+- Local music and direct HTTPS stream playback, redacted diagnostic logs, light/dark theme.
+
+Physical browser connection, firmware-specific operations and gallery CORS are not yet verified. A successful transfer does not establish storage. See the [SDK hardware reports](https://github.com/HRAshton/ditoo-mic-sdk/tree/0e26d0c26ce350ad7c9b3ed2ab08439e12491d0d/reports).
+
+## Publication
+
+GitHub Pages hosts one combined static artifact:
+- Preview: https://hrashton.github.io/ditoo-mic-web/feat-web-app/
+- Production after merge: https://hrashton.github.io/ditoo-mic-web/ and /ditoo-mic-web/main/
+
+Every push reconstructs previews from current repository branches containing a web application. Branch names are lowercased and non-alphanumeric runs become hyphens. Colliding paths fail rather than overwrite another branch. Pages must use GitHub Actions as its source, with the github-pages environment permitting trusted preview branches. See [deployment](docs/DEPLOYMENT.md).
+
+## Development
+
+Node.js 22 for tests. No runtime dependencies or bundler in this initial version; browser modules are separated by responsibility.
+
+```sh
+node --test tests/*.test.mjs
+```
+
+PR CI compares the complete command registry against the pinned Python SDK. Hardware and third-party service tests are manual acceptance gates.
+
+See [scope and verification](docs/SCOPE.md), [deployment](docs/DEPLOYMENT.md) and [gallery](docs/GALLERY.md).
+
+[0BSD](LICENSE). Artwork retains its own license; no third-party gallery images are bundled.

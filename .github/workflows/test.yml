@@ -1,0 +1,33 @@
+name: Tests
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions:
+  contents: read
+concurrency:
+  group: test-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/*.test.mjs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/checkout@v4
+        with:
+          repository: HRAshton/ditoo-mic-sdk
+          ref: 0e26d0c26ce350ad7c9b3ed2ab08439e12491d0d
+          path: reference-sdk
+          persist-credentials: false
+      - name: Compare against pinned Python SDK
+        run: |
+          PYTHONPATH=reference-sdk/src python scripts/reference-vectors.py > /tmp/reference.json
+          node scripts/check-reference.mjs /tmp/reference.json

@@ -1,0 +1,65 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {FrameReader,hex,Session,ProtocolError,TimeoutError} from "../web/src/protocol.mjs";
+import {build,commands,decode} from "../web/src/commands.mjs";
+import {pixelFrame,displayPackets,slotPackets,encodeAnimation} from "../web/src/pixels.mjs";
+import {Studio} from "../web/src/studio.mjs";
+import {normalizeGallery,searchGallery} from "../web/src/gallery.mjs";
+
+test("golden mic frame and fragmented/coalesced stream",()=>{
+  const p=build("mic-status").packet;
+  assert.equal(hex(p),"01 05 00 bd 20 00 e2 00 02");
+  const r=new FrameReader();assert.equal(r.feed(p.slice(0,3)).length,0);
+  const out=r.feed(Uint8Array.from([...p.slice(3),...p]));
+  assert.equal(out.length,2);assert.equal(out[0].opcode,0xbd);
+  assert.deepEqual([...out[1].payload],[0x20,0]);
+  const bad=p.slice();bad[bad.length-2]^=1;
+  assert.throws(()=>new FrameReader().feed(bad),ProtocolError);
+});
+test("command coverage, model validation and signed values",()=>{
+  assert.equal(commands.length,109);
+  assert.equal(new Set(commands.map(s=>s.name)).size,109);
+  assert.deepEqual(build("countdown",[1,5,30]).payload,[3,1,5,30]);
+  assert.deepEqual(build("weather-now",[-5,"01d"]).payload,[251,1]);
+  assert.throws(()=>build("brightness",[101]));
+  assert.throws(()=>build("karaoke-set",[0,0,0,1],"DitooMic5"));
+  assert.equal(build("record",["status"]).query,true);
+  assert.equal(build("record",["start"]).query,false);
+});
+test("pixel palette and slot chunking",()=>{
+  const rgb=new Uint8Array(768);for(let i=0;i<256;i++)rgb.set(i%2?[255,255,255]:[0,0,0],3*i);
+  const data=pixelFrame(rgb,100);
+  assert.equal(data.length,45);assert.equal(data[0],0xaa);assert.equal(data[5],0);assert.equal(data[6],2);
+  assert.equal(data[13],0xaa);
+  assert.equal(displayPackets([{rgb,duration:100}])[0].opcode,0x44);
+  const animation=encodeAnimation(Array.from({length:8},()=>({rgb,duration:100})));
+  const p=slotPackets(animation,2);
+  assert.equal(p.length,4);assert.equal(p[0][5],2);assert.equal(p[1].length,263);assert.deepEqual([...p.at(-1)],[2]);
+});
+test("editor fill, history and project format",()=>{
+  const s=new Studio();s.checkpoint();s.fill(0,[255,0,0]);assert.equal(s.current.rgb[765],255);
+  s.step(true);assert.equal(s.current.rgb[0],0);s.step(false);assert.equal(s.current.rgb[0],255);
+  s.add();assert.equal(s.frames.length,2);assert.equal(s.current.rgb[0],255);
+  const p=new Studio();p.load(s.toJSON());assert.deepEqual(p.toJSON(),s.toJSON());
+});
+test("gallery adapter filters unsafe URLs and paginates",async()=>{
+  const data={ReturnCode:0,FileList:[{GalleryId:123,FileName:"Heart",GifUrl:"javascript:alert(1)"},{GalleryId:5,FileName:"Cat",GifUrl:"https://example.org/cat.gif"}]};
+  const r=normalizeGallery(data);assert.equal(r[0].image,null);assert.equal(r[1].image,"https://example.org/cat.gif");
+  const results=await searchGallery("cat",2,async(url,options)=>{const body=JSON.parse(options.body);assert.equal(body.StartNum,21);assert.equal(body.SearchKey,"cat");assert.equal(options.credentials,"omit");return {ok:true,json:async()=>data};});
+  assert.equal(results.length,2);
+});
+test("ordered barrier discards stale extended reply",async()=>{
+  const sent=[],q=[];
+  const t={discard(){q.length=0;},async write(p){const op=p[3];sent.push(op);if(op===0x46)q.push({opcode:4,payload:Uint8Array.of(0xbd,85,0x1e,0,0,0,0)},{opcode:4,payload:Uint8Array.of(0x46,85,0,0,0,0,0,0,40)});if(op===0xbd&&p[5]===0)q.push({opcode:4,payload:Uint8Array.of(0xbd,85,0x1e,1,0,1,7)});},async receive(){if(!q.length)throw new TimeoutError();return q.shift();},async close(){}};
+  const s=new Session(t);
+  await s.execute(build("karaoke-set",[1,0,1,7]));const data=await s.execute(build("karaoke-get"));
+  assert.deepEqual(sent,[0xbd,0x46,0xbd]);assert.equal(decode("karaoke-get",data).mode,7);
+});
+test("timeout poisons session rather than repeating a write",async()=>{
+  let writes=0;
+  const t={discard(){},async write(){writes++;},async receive(){throw new TimeoutError();},async close(){}};
+  const s=new Session(t);await s.execute(build("brightness",[40]));
+  await assert.rejects(s.execute(build("volume-get")),TimeoutError);
+  await assert.rejects(s.execute(build("brightness",[41])),ProtocolError);
+  assert.equal(writes,2);
+});
